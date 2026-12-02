@@ -1,5 +1,5 @@
 ---
-name: media-extract
+name: recording-reader
 description: >-
   Get what is said and shown in a video or audio file: a timestamped transcript
   of the speech (Parakeet or Whisper, runs locally), contact sheets, key
@@ -44,7 +44,7 @@ the user before installing the missing tool:
 Everything else the script builds itself on first use and keeps in one cache
 folder:
 
-    $MEDIA_EXTRACT_CACHE        default: ~/.cache/agentkit/media-extract
+    $RECORDING_READER_CACHE     default: ~/.cache/agentkit/recording-reader
       venv/                     Parakeet, faster-whisper and their dependencies
       python/                   the interpreter the venv runs on
       models/                   speech models, HF_HOME points here
@@ -53,7 +53,7 @@ The cache is shared by every project and every skill that uses this one, so a
 model downloads once. `parakeet-ultra` is about 1.2 GB, `large-v3-turbo` about
 1.6 GB, `large-v3` about 3 GB. Never delete the cache and never install these
 packages anywhere else. On a machine that is rebuilt often, such as a
-container, set `MEDIA_EXTRACT_CACHE` to a folder that survives the rebuild.
+container, set `RECORDING_READER_CACHE` to a folder that survives the rebuild.
 
 The first `transcribe` builds the venv and downloads the model, which takes a
 few minutes. A warning about `HF_TOKEN` during the download is harmless.

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from repo_paths import REPO_ROOT
 
-SCRIPT = REPO_ROOT / "plugins/common/skills/media-extract/scripts/media.py"
+SCRIPT = REPO_ROOT / "plugins/common/skills/recording-reader/scripts/media.py"
 SPEC = importlib.util.spec_from_file_location("media", SCRIPT)
 assert SPEC is not None and SPEC.loader is not None
 media = importlib.util.module_from_spec(SPEC)

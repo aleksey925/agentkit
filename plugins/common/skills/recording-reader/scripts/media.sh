@@ -2,7 +2,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-cache=${MEDIA_EXTRACT_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/agentkit/media-extract}
+cache=${RECORDING_READER_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/agentkit/recording-reader}
 venv=$cache/venv
 python_version=3.12
 
@@ -23,7 +23,7 @@ runnable() {
 
 # a tool installed in mise but not enabled here has a failing shim; rerun under
 # `mise exec` with all its tools, since a shim left out fails inside it
-if [ -z "${MEDIA_EXTRACT_VIA_MISE:-}" ] && command -v mise >/dev/null; then
+if [ -z "${RECORDING_READER_VIA_MISE:-}" ] && command -v mise >/dev/null; then
     broken=0
     from_mise=()
     for tool in ffmpeg uv; do
@@ -33,12 +33,12 @@ if [ -z "${MEDIA_EXTRACT_VIA_MISE:-}" ] && command -v mise >/dev/null; then
         fi
     done
     if [ $broken -eq 1 ] && [ ${#from_mise[@]} -gt 0 ]; then
-        MEDIA_EXTRACT_VIA_MISE=1 exec mise exec "${from_mise[@]}" -- bash "${BASH_SOURCE[0]}" "$@"
+        RECORDING_READER_VIA_MISE=1 exec mise exec "${from_mise[@]}" -- bash "${BASH_SOURCE[0]}" "$@"
     fi
 fi
 
 missing() {
-    echo "$1 - see \"Setup and the cache\" in the media-extract SKILL.md" >&2
+    echo "$1 - see \"Setup and the cache\" in the recording-reader SKILL.md" >&2
     exit 1
 }
 
