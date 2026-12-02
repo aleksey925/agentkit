@@ -2,10 +2,10 @@
 name: media-extract
 description: >-
   Get what is said and shown in a video or audio file: a timestamped transcript
-  of the speech (faster-whisper, runs locally), contact sheets, key frames,
-  single frames and slices. Use whenever the user gives a recording (mp4, mov,
-  mkv, webm, mp3, m4a, wav and so on) and wants to know what is in it, or when
-  another skill needs a transcript or frames from one.
+  of the speech (Parakeet or Whisper, runs locally), contact sheets, key
+  frames, single frames and slices. Use whenever the user gives a recording
+  (mp4, mov, mkv, webm, mp3, m4a, wav and so on) and wants to know what is in
+  it, or when another skill needs a transcript or frames from one.
 ---
 
 # Working with a video or audio file
@@ -45,15 +45,15 @@ Everything else the script builds itself on first use and keeps in one cache
 folder:
 
     $MEDIA_EXTRACT_CACHE        default: ~/.cache/agentkit/media-extract
-      venv/                     faster-whisper and its dependencies
+      venv/                     Parakeet, faster-whisper and their dependencies
       python/                   the interpreter the venv runs on
       models/                   speech models, HF_HOME points here
 
 The cache is shared by every project and every skill that uses this one, so a
-model downloads once. `large-v3-turbo` is about 1.6 GB, `large-v3` about 3 GB.
-Never delete the cache and never install these packages anywhere else. On a
-machine that is rebuilt often, such as a container, set `MEDIA_EXTRACT_CACHE`
-to a folder that survives the rebuild.
+model downloads once. `parakeet-ultra` is about 1.2 GB, `large-v3-turbo` about
+1.6 GB, `large-v3` about 3 GB. Never delete the cache and never install these
+packages anywhere else. On a machine that is rebuilt often, such as a
+container, set `MEDIA_EXTRACT_CACHE` to a folder that survives the rebuild.
 
 The first `transcribe` builds the venv and downloads the model, which takes a
 few minutes. A warning about `HF_TOKEN` during the download is harmless.
@@ -68,7 +68,8 @@ It tells you how long the recording is and whether it has a picture at all.
 ## Order of work
 
 1. Start `transcribe` in the background. It is the slowest step: an hour of
-   speech takes about ten minutes on 8 CPU cores with the default model.
+   speech takes about three minutes with the default model, and about ten with
+   `large-v3-turbo`.
 2. While it runs, make the contact sheets and read every one of them.
 3. Make the key frames and open the ones the contact sheets point at.
 4. Read the transcript end to end, with the frames in mind. Names and terms
@@ -79,14 +80,23 @@ For an audio file, only step 1 and step 4 apply.
 ## transcribe
 
     "SKILL_DIR/scripts/media.sh" transcribe <file> <out.txt> \
-        [--language ru] [--model large-v3] [--start 720 --duration 180]
+        [--model large-v3-turbo --language ja] [--start 720 --duration 180]
 
 Writes one line per phrase, `[HH:MM:SS] text`. Times are from the start of the
 file, also when `--start` is given. The transcript does not say who is
 speaking; judge that by the sense of the phrase.
 
-Pass `--language` whenever you know it. Without it the model guesses from the
-first 30 seconds, and a silent or musical start leads to a wrong guess.
+The default model is `parakeet-ultra`. It knows 25 European languages: English,
+Russian, Ukrainian, German, French, Spanish, Italian, Portuguese, Dutch,
+Polish, Czech, Slovak, Slovene, Croatian, Bulgarian, Romanian, Hungarian,
+Greek, Swedish, Danish, Finnish, Estonian, Latvian, Lithuanian and Maltese. It
+finds the language of each phrase itself, so mixed speech comes out with each
+language in its own alphabet, and it takes no `--language`.
+
+For any other language, use a Whisper model and pass the language:
+`--model large-v3-turbo --language ja`. Without `--language` Whisper guesses
+from the first 30 seconds, and a silent or musical start leads to a wrong
+guess.
 
 ## contact-sheet
 
@@ -143,20 +153,21 @@ it can begin a few seconds early. Drop `-c copy` when the cut must be exact.
 
 ## Known traps
 
-1.  **`large-v3-turbo` drops dense passages.** It skips a few seconds where
-    someone reads a fast list, which is often the part worth having. When a
-    stretch reads as if something is missing, redo only that stretch with the
-    full model: `--model large-v3 --start <s> --duration <s>`. Three minutes
-    take about two minutes.
-2.  **Memory.** `large-v3-turbo` peaks at about 2.8 GB on an hour of speech.
-    `large-v3` peaks at about 5.6 GB and gets killed on anything longer than a
-    few minutes on an 8 GB machine, which is why the step above cuts a stretch
-    first.
-3.  **Never force a language the speech is not mostly in.** The model then
-    invents subtitle boilerplate in that language (`Υπότιτλοι AUTHORWAVE`) over
-    the real speech. For mixed speech, pass the main language: words of the
-    other one come out spelled in the main alphabet, as a guess. Do not trust
-    their spelling; check them against a frame.
+1.  **Words of a second language are a guess.** With `parakeet-ultra` they
+    mostly come out in their own alphabet, but with spelling mistakes, and a
+    short phrase can land in a related language (Ukrainian or Latin letters
+    instead of Greek). Do not trust their spelling; check them against a frame.
+2.  **Whisper loses and invents text.** `large-v3-turbo` skips a few seconds
+    where someone reads a fast list, and sometimes repeats one phrase for
+    minutes. A forced `--language` the speech is not mostly in makes it
+    translate the speech or invent subtitle boilerplate
+    (`Υπότιτλοι AUTHORWAVE`). Use Whisper only for the languages Parakeet does
+    not know. To check a doubtful stretch, redo only that stretch with the full
+    model: `--model large-v3 --language <code> --start <s> --duration <s>`.
+3.  **Memory.** `parakeet-ultra` peaks at about 5.7 GB, whatever the length.
+    `large-v3-turbo` peaks at about 2.8 GB on an hour of speech. `large-v3`
+    peaks at about 5.6 GB and gets killed on anything longer than a few minutes
+    on an 8 GB machine, which is why the step above cuts a stretch first.
 4.  **Key frames miss slow and small changes.** A slow scroll, or a whiteboard
     where a few words are added at a time, never crosses the threshold between
     two samples. When a contact sheet shows a screen you have no key frame for,
