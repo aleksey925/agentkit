@@ -104,10 +104,11 @@ The runner has three modes, weakest to strongest. A session starts in `chrome`.
 | `headed`  | Clearcote in a virtual display (Xvfb) | sites that block `stealth`               |
 
 - **Automatic switch.** After `open`, the runner checks the page for a bot
-  check (Cloudflare, DataDome, PerimeterX, Imperva, Akamai). It waits a few
-  seconds for a Cloudflare check to pass by itself. If the page stays blocked,
-  it prints `blocked in 'chrome' mode (...); retrying in 'stealth' mode`,
-  restarts the browser in the next mode and opens the page again.
+  check (Cloudflare, DataDome, PerimeterX, Imperva, Akamai, Reddit). It waits a
+  few seconds for a Cloudflare check to pass by itself. If the page stays
+  blocked, it prints
+  `blocked in 'chrome' mode (...); retrying in 'stealth' mode`, restarts the
+  browser in the next mode and opens the page again.
 - **The mode sticks** to the session until `close`, so the following commands
   run in the same browser. `close` resets the session to `chrome`.
 - **Blocked everywhere.** `open` prints `BLOCKED in 'headed' mode` and exits

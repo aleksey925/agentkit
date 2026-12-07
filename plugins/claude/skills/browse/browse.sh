@@ -107,8 +107,9 @@ block_reason() {
     const x = document.body ? document.body.innerText.slice(0, 3000) : "";
     if (/just a moment|checking your browser|performing security verification/i.test(t + " " + x.slice(0, 300)))
       return "wait:Cloudflare challenge";
-    if (/attention required|verify (that )?you are (a )?human|are you a robot|pardon our interruption|robot check|ddos-guard/i.test(t))
+    if (/attention required|verify (that )?you are (a )?human|are you a robot|pardon our interruption|robot check|ddos-guard|prove your humanity/i.test(t))
       return "bot check: " + t;
+    if (/^you.ve been blocked by network security/i.test(x)) return "Reddit";
     if (/captcha-delivery\.com/.test(h)) return "DataDome";
     if (/px-captcha/.test(h)) return "PerimeterX";
     if (/Incapsula incident ID/i.test(x)) return "Imperva";
