@@ -29,9 +29,18 @@ versions:
 "SKILL_DIR/browse.sh" setup update   # refresh agent-browser, Chrome, Clearcote
 ```
 
-It installs agent-browser, Google Chrome, Clearcote, Xvfb and common fonts
-(x86_64 and arm64), and stores the timezone of this machine's exit IP. Data
-lives in `~/.local/share/browse-skill` (`BROWSE_HOME` overrides it).
+It installs Google Chrome, Xvfb and common fonts with `apt` (x86_64 and arm64).
+The rest goes to one cache folder:
+
+    $BROWSE_CACHE        default: ~/.cache/agentkit/browse
+      agent-browser/     the agent-browser CLI
+      clearcote/         the Clearcote browser
+      seed, tz           fingerprint seed, timezone of the exit IP
+      state/             the current mode of each session
+
+On a machine that is rebuilt often, such as a container, set `BROWSE_CACHE` to
+a folder that survives the rebuild. Chrome and the `apt` packages are installed
+again after a rebuild either way.
 
 ## Usage
 

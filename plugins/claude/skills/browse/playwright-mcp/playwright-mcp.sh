@@ -7,13 +7,13 @@ set +e
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_DIR="$DIR/.."
-BROWSE_HOME="${BROWSE_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/browse-skill}"
+BROWSE_CACHE="${BROWSE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/agentkit/browse}"
 
 if [ "$1" = "setup" ]; then
   exec "$SKILL_DIR/browse.sh" setup
 fi
 
-TZ="$(cat "$BROWSE_HOME/tz" 2>/dev/null || echo UTC)"
+TZ="$(cat "$BROWSE_CACHE/tz" 2>/dev/null || echo UTC)"
 export TZ
 
 exec mise exec node@lts -- npx -y @playwright/mcp@latest \

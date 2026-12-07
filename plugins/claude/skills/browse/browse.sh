@@ -8,14 +8,14 @@
 set -uo pipefail
 
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export BROWSE_HOME="${BROWSE_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/browse-skill}"
-AB="$BROWSE_HOME/agent-browser/node_modules/.bin/agent-browser"
+export BROWSE_CACHE="${BROWSE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/agentkit/browse}"
+AB="$BROWSE_CACHE/agent-browser/node_modules/.bin/agent-browser"
 MODES=(chrome stealth headed)
 
 say() { echo "browse: $*" >&2; }
 
 install_clearcote() {
-  local arch="$1" url dir="$BROWSE_HOME/clearcote" tmp
+  local arch="$1" url dir="$BROWSE_CACHE/clearcote" tmp
   url="$(curl -fsSL https://api.github.com/repos/clearcotelabs/clearcote-browser/releases |
     grep -o "https://[^\"]*-linux-$arch\.tar\.xz" | head -1)"
   [ -n "$url" ] || { say "no Clearcote build for linux-$arch"; return 1; }
@@ -38,7 +38,7 @@ setup() {
     aarch64 | arm64) deb=arm64 cc=arm64 ;;
     *) say "unsupported arch $(uname -m)"; return 1 ;;
   esac
-  mkdir -p "$BROWSE_HOME/state"
+  mkdir -p "$BROWSE_CACHE/state"
 
   # a fresh container has an empty apt index
   sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq &&
@@ -46,7 +46,7 @@ setup() {
       fonts-liberation fonts-noto-color-emoji >/dev/null || return 1
 
   if [ ! -x "$AB" ] || [ "$update" = update ]; then
-    mise exec node@lts -- npm install --silent --prefix "$BROWSE_HOME/agent-browser" \
+    mise exec node@lts -- npm install --silent --prefix "$BROWSE_CACHE/agent-browser" \
       agent-browser@latest || return 1
   fi
 
@@ -62,24 +62,24 @@ setup() {
   # stealth is optional: chrome mode works without it
   install_clearcote "$cc" || say "stealth/headed modes will fall back to chrome"
 
-  [ -s "$BROWSE_HOME/seed" ] || od -An -tx8 -N8 /dev/urandom | tr -d ' \n' > "$BROWSE_HOME/seed"
+  [ -s "$BROWSE_CACHE/seed" ] || od -An -tx8 -N8 /dev/urandom | tr -d ' \n' > "$BROWSE_CACHE/seed"
   # timezone of the exit IP: a UTC clock next to a non-UTC IP is a bot tell
-  if [ ! -s "$BROWSE_HOME/tz" ] || [ "$update" = update ]; then
-    curl -fsS --max-time 5 https://ipinfo.io/timezone > "$BROWSE_HOME/tz.new" 2>/dev/null &&
-      grep -qE '^[A-Za-z_]+/[A-Za-z_/+-]+$' "$BROWSE_HOME/tz.new" &&
-      mv "$BROWSE_HOME/tz.new" "$BROWSE_HOME/tz"
-    rm -f "$BROWSE_HOME/tz.new"
-    [ -s "$BROWSE_HOME/tz" ] || echo UTC > "$BROWSE_HOME/tz"
+  if [ ! -s "$BROWSE_CACHE/tz" ] || [ "$update" = update ]; then
+    curl -fsS --max-time 5 https://ipinfo.io/timezone > "$BROWSE_CACHE/tz.new" 2>/dev/null &&
+      grep -qE '^[A-Za-z_]+/[A-Za-z_/+-]+$' "$BROWSE_CACHE/tz.new" &&
+      mv "$BROWSE_CACHE/tz.new" "$BROWSE_CACHE/tz"
+    rm -f "$BROWSE_CACHE/tz.new"
+    [ -s "$BROWSE_CACHE/tz" ] || echo UTC > "$BROWSE_CACHE/tz"
   fi
   say "ready: $("$AB" --version), $(google-chrome-stable --version | xargs), clearcote $(
-    [ -f "$BROWSE_HOME/clearcote/.source" ] && basename "$(cat "$BROWSE_HOME/clearcote/.source")" .tar.xz ||
-      echo missing), tz $(cat "$BROWSE_HOME/tz")"
+    [ -f "$BROWSE_CACHE/clearcote/.source" ] && basename "$(cat "$BROWSE_CACHE/clearcote/.source")" .tar.xz ||
+      echo missing), tz $(cat "$BROWSE_CACHE/tz")"
 }
 
 # sets the env agent-browser reads when its daemon starts
 apply_mode() {
   unset AGENT_BROWSER_ARGS AGENT_BROWSER_HEADED AGENT_BROWSER_USER_AGENT AGENT_BROWSER_INIT_SCRIPTS
-  TZ="$(cat "$BROWSE_HOME/tz" 2>/dev/null || echo UTC)"
+  TZ="$(cat "$BROWSE_CACHE/tz" 2>/dev/null || echo UTC)"
   export TZ
   case "$1" in
     chrome) export AGENT_BROWSER_EXECUTABLE_PATH="$SKILL_DIR/bin/chrome.sh" ;;
@@ -159,8 +159,8 @@ while [ $# -gt 0 ]; do
 done
 set -- "${args[@]}"
 export AGENT_BROWSER_SESSION="$session"
-mkdir -p "$BROWSE_HOME/state"
-mode_file="$BROWSE_HOME/state/$session.mode"
+mkdir -p "$BROWSE_CACHE/state"
+mode_file="$BROWSE_CACHE/state/$session.mode"
 mode="$(cat "$mode_file" 2>/dev/null || echo chrome)"
 
 if [ -n "$mode_arg" ]; then
@@ -172,7 +172,7 @@ if [ -n "$mode_arg" ]; then
   [ "$mode_arg" != "$mode" ] && "$AB" close >/dev/null 2>&1
   mode="$mode_arg"
 fi
-if [ "$mode" != chrome ] && [ ! -x "$BROWSE_HOME/clearcote/chrome" ]; then
+if [ "$mode" != chrome ] && [ ! -x "$BROWSE_CACHE/clearcote/chrome" ]; then
   say "Clearcote is not installed, using chrome mode"
   mode=chrome
 fi
@@ -183,7 +183,7 @@ case "$cmd" in
   mode) echo "$mode"; exit 0 ;;
   close)
     "$AB" "$@"; rc=$?
-    if [[ " $* " == *" --all "* ]]; then rm -f "$BROWSE_HOME"/state/*.mode; else rm -f "$mode_file"; fi
+    if [[ " $* " == *" --all "* ]]; then rm -f "$BROWSE_CACHE"/state/*.mode; else rm -f "$mode_file"; fi
     exit $rc
     ;;
   open | goto | navigate) ;;
@@ -209,7 +209,7 @@ while :; do
     say "BLOCKED in '$mode' mode ($reason); no stronger mode left"
     exit 3
   fi
-  if [ ! -x "$BROWSE_HOME/clearcote/chrome" ]; then
+  if [ ! -x "$BROWSE_CACHE/clearcote/chrome" ]; then
     say "BLOCKED in '$mode' mode ($reason); stronger modes need Clearcote: run setup"
     exit 3
   fi
