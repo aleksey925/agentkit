@@ -1,13 +1,13 @@
 # Playwright MCP fallback
 
 Backstop for the `browse` skill, for when the main path (agent-browser via
-`browse.sh`) breaks or a site blocks it in a way the runner can't work around.
-Same [stealth.js](../stealth.js), different engine - Playwright instead of
-agent-browser's CDP. Use it only when the main path fails.
+`browse.sh`) breaks. Same browser and masking as `browse.sh`'s `chrome` mode
+(Google Chrome through [bin/chrome.sh](../bin/chrome.sh)), different driver -
+Playwright instead of agent-browser. Use it only when the main path fails.
 
 Like `browse.sh`, the [playwright-mcp.sh](playwright-mcp.sh) wrapper bakes in
-the headless flags, Windows UA, and the absolute `stealth.js` path, so there is
-nothing to hand-edit. Call it by its absolute path.
+the headless flags and the browser path, so there is nothing to hand-edit. Call
+it by its absolute path.
 
 ## File resolution
 
@@ -18,37 +18,33 @@ SKILL.md (the parent of this file's folder).
 
 Pick by how many steps you need on the page, and decide BEFORE you start:
 
-- **A single action**, or a chain you can honestly express in one
-  `mcp-call.sh` invocation -> one-shot (below). Just do it, no need to ask.
-- **Several actions on one page** (navigate -> inspect -> click ->
-  screenshot), or an ongoing session -> this is the MCP-mode case (the
-  browser stays alive between calls, so state and `eN` refs persist). But
-  MCP mode needs an edit to `.mcp.json` plus a Claude Code restart, so do
-  NOT pick for the user: **STOP and ask with `AskUserQuestion`**. Never
-  silently grind through one-shot for a multi-step task.
+- **A single action**, or a chain you can honestly express in one `mcp-call.sh`
+  invocation -> one-shot (below). Just do it, no need to ask.
+- **Several actions on one page** (navigate -> inspect -> click -> screenshot),
+  or an ongoing session -> this is the MCP-mode case (the browser stays alive
+  between calls, so state and `eN` refs persist). But MCP mode needs an edit to
+  `.mcp.json` plus a Claude Code restart, so do NOT pick for the user: **STOP
+  and ask with `AskUserQuestion`**. Never silently grind through one-shot for a
+  multi-step task.
 
 When you ask, frame the real trade-off so the choice is informed:
 
 - **MCP mode** - one-time `.mcp.json` edit + restart now; afterwards the
-  browser lives between calls and refs/state persist, so multi-step flows
-  are comfortable.
+  browser lives between calls and refs/state persist, so multi-step flows are
+  comfortable.
 - **One-shot** - no config edit, no restart; but everything must go in one
-  invocation, refs/state do not survive between calls, and every retry
-  starts a fresh browser from scratch. Workable, but clumsy and brittle for
-  multi-step flows.
+  invocation, refs/state do not survive between calls, and every retry starts a
+  fresh browser from scratch. Workable, but clumsy and brittle for multi-step
+  flows.
 
 ## Setup
 
-One time per container - install Chrome for Testing and its system deps (needs
-`sudo`):
+One time per container - the same install as `browse.sh setup` (Google Chrome,
+fonts, timezone; needs `sudo`):
 
 ```bash
 "SKILL_DIR/playwright-mcp/playwright-mcp.sh" setup
 ```
-
-It installs through the MCP's own installer on purpose: @playwright/mcp pins a
-specific Chrome-for-Testing build, and a separately-installed chromium is a
-different version the server rejects.
 
 ## MCP mode
 
@@ -56,7 +52,7 @@ Use this for several actions on one page - the browser stays alive between
 calls, so state and refs persist.
 
 Point `.mcp.json` at the wrapper - that is the whole config, since the script
-supplies every flag and the stealth path:
+supplies every flag and the browser path:
 
 ```json
 {
@@ -69,9 +65,9 @@ supplies every flag and the stealth path:
 }
 ```
 
-Use the real absolute path in place of `SKILL_DIR`. When the skill is
-installed from a plugin, this path contains the plugin version, so update it
-after each plugin update.
+Use the real absolute path in place of `SKILL_DIR`. When the skill is installed
+from a plugin, this path contains the plugin version, so update it after each
+plugin update.
 
 Restart Claude Code after adding it. Tools (from `tools/list`):
 
@@ -90,24 +86,24 @@ The browser is installed from the shell (`setup`); there is no install tool.
 
 ## Without registering: `mcp-call.sh`
 
-For a single action, or a chain you can run in one invocation, without
-touching `.mcp.json`. [mcp-call.sh](mcp-call.sh) (a thin node driver,
+For a single action, or a chain you can run in one invocation, without touching
+`.mcp.json`. [mcp-call.sh](mcp-call.sh) (a thin node driver,
 [mcp-call.js](mcp-call.js)) starts the server, does the JSON-RPC handshake,
 sends each command, and waits for the matching `id` - no `sleep` races. Each
 arg (or `--file` line) is one command, in either form:
 
 **Every invocation is a fresh server and a fresh browser** - state and `eN`
 refs do NOT survive between invocations. So put the whole flow (navigate,
-dismiss, click, screenshot) in ONE invocation, and prefer targeting that
-needs no prior snapshot:
+dismiss, click, screenshot) in ONE invocation, and prefer targeting that needs
+no prior snapshot:
 
 - `browser_click` (and `browser_hover`) take a **CSS selector** in `target`,
   not only an `eN` ref - so you can act without a snapshot at all.
 - no stable selector (cookie banners and the like)? click by text with
   `browser_evaluate`.
-- snapshot+ref is the last resort here: a ref is only valid inside the
-  snapshot that produced it, so you must navigate and snapshot in the SAME
-  invocation to even read it.
+- snapshot+ref is the last resort here: a ref is only valid inside the snapshot
+  that produced it, so you must navigate and snapshot in the SAME invocation to
+  even read it.
 
 ```bash
 MC="SKILL_DIR/playwright-mcp/mcp-call.sh"
@@ -118,8 +114,8 @@ MC="SKILL_DIR/playwright-mcp/mcp-call.sh"
 echo 'browser_snapshot' | "$MC" --json               # pipe + raw output
 ```
 
-A full flow in one invocation - open a page, dismiss the cookie banner by
-text, scroll to load lazy images, then full-page screenshot:
+A full flow in one invocation - open a page, dismiss the cookie banner by text,
+scroll to load lazy images, then full-page screenshot:
 
 ```bash
 "$MC" \
@@ -129,12 +125,11 @@ text, scroll to load lazy images, then full-page screenshot:
   'browser_take_screenshot {"filename":"opera-full.png","fullPage":true}'
 ```
 
-Output per call is `→ [id] tool` then `OK`/`ERROR` and the text content.
-Flags: `--full` (don't truncate - needed to read a full snapshot and find
-`@eN` refs), `--json` (raw responses), `--debug` (server stderr), `--file P`
-(commands from a file; handy for long chains). For a single action pass one
-command; for several, chain them in one invocation as above, not across
-calls.
+Output per call is `→ [id] tool` then `OK`/`ERROR` and the text content. Flags:
+`--full` (don't truncate - needed to read a full snapshot and find `@eN` refs),
+`--json` (raw responses), `--debug` (server stderr), `--file P` (commands from
+a file; handy for long chains). For a single action pass one command; for
+several, chain them in one invocation as above, not across calls.
 
 ## Tool arguments & gotchas
 
@@ -145,8 +140,8 @@ calls.
   `Invalid input: expected string ... at target`. The snapshot prints refs as
   `[ref=eN]`, which is the value you put in `target`.
 - **Screenshot paths are sandboxed.** `filename` must be relative; files land
-  in the project dir or `.playwright-mcp`. An absolute path like
-  `/tmp/x.png` is rejected (`File access denied: outside allowed roots`).
+  in the project dir or `.playwright-mcp`. An absolute path like `/tmp/x.png`
+  is rejected (`File access denied: outside allowed roots`).
 - **`fullPage` + lazy images.** A full-page shot of a page with lazy-loaded
   images shows blank boxes where they never scrolled into view. Scroll first
   (`browser_evaluate '() => window.scrollTo(0, document.body.scrollHeight)'`,
@@ -157,8 +152,8 @@ calls.
 
 ## Bare-bones fifo (last resort)
 
-If node is unavailable, drive the server directly. Fragile - fixed `sleep`s,
-no response matching - so prefer `mcp-call.sh`:
+If node is unavailable, drive the server directly. Fragile - fixed `sleep`s, no
+response matching - so prefer `mcp-call.sh`:
 
 ```bash
 mkfifo /tmp/mcp_pipe 2>/dev/null || true
@@ -179,14 +174,14 @@ kill $MCP_PID 2>/dev/null
 rm /tmp/mcp_pipe
 ```
 
-## Stealth & limits
+## Masking & limits
 
-The wrapper always injects `stealth.js`: hides `navigator.webdriver`, sets
-platform and UA to Windows, adds `window.chrome`, plugins, WebGL renderer, and
-Client Hints (verified - a masked page reports `platform: Win32`, the Windows
-UA, `window.chrome` present, plugins populated). It can't reach Service Worker
-UA, Linux fonts, or worker WebGL, so CreepJS-grade fingerprinters still flag
-it.
+The masking is the one of `browse.sh`'s `chrome` mode (see the Masking section
+of SKILL.md): a real Linux Chrome, `HeadlessChrome` replaced in the UA,
+`navigator.webdriver` false, timezone of the exit IP (verified - a page reports
+`webdriver: false`, a `Chrome/<version>` UA with matching Client Hints, a 1920
+px screen). There is no automatic switch to a stronger mode here, and
+Playwright leaks the same CDP signal as agent-browser.
 
 Redirect check: a headless browser with no ad blocker can hit a JS full-page
 redirect (e.g. to a big retailer). Confirm with `curl -sI -L <url>` (a real
