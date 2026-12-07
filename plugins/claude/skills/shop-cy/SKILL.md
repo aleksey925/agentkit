@@ -1,15 +1,16 @@
 ---
 name: shop-cy
 description:
-  Context about online stores in Cyprus — what's available, how to access each
-  store, product categories. Useful for product search, price comparison, stock
-  availability, or marketplace research on the Cyprus market.
+  Context about online stores in Cyprus — electronics, home appliances and
+  music stores (instruments, digital pianos): what's available, how to access
+  each store, product categories. Useful for product search, price comparison,
+  stock availability, or marketplace research on the Cyprus market.
 ---
 
 # Cyprus Online Stores
 
-Known electronics and home appliance stores operating in Cyprus. This is **not
-an exhaustive list** — other stores exist. When searching for products,
+Known electronics, home appliance and music stores operating in Cyprus. This is
+**not an exhaustive list** — other stores exist. When searching for products,
 consider that additional stores may be found via web search.
 
 ## Before you start
@@ -49,6 +50,28 @@ WebFetch is still the faster choice for:
 | Garmin Cyprus     | https://www.garmincyprus.com/      | Authorised Garmin distributor: smartwatches, fitness/running/cycling/golf, outdoor handhelds, marine electronics, automotive GPS, dash cams, dog tracking, Tacx trainers, Shokz, JL Audio |
 | iStorm            | https://istorm.com.cy/             | Apple Premium Partner: iPhone, iPad, Mac, Apple Watch, AirPods, Apple TV, Studio Display; also Beats, Sonos, JBL, Marshall, B&W, Belkin, Philips Hue, Aqara, Satechi, LaCie, Thule        |
 | Gomibo            | https://www.gomibo.cy/en/          | Phone specialist (600+ models, 25+ brands, incl. refurbished & rugged), tablets, and phone/audio/wearable accessories. Online-only, ships from own stock. No appliances, no PC components |
+
+## Music Stores
+
+Musical instruments, checked for digital pianos on 2026-12-08. The electronics
+chains above do not sell real instruments: only toy keyboards (Jinius, Public).
+For any instrument, search these stores instead.
+
+| Store                  | URL                                    | City                               | Focus                                                                                             |
+| ---------------------- | -------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Nakas Music            | https://www.nakas.com.cy/en/           | Nicosia                            | Official Yamaha distributor; also Roland, Kurzweil, Nord. Largest digital piano range (about 160) |
+| Music Gallery          | https://www.musicgallery.com.cy/       | Nicosia, Limassol, Larnaca, Paphos | Official Casio distributor; also Roland, Feurich                                                  |
+| Music Sound Tillirides | https://www.musicsoundcyprus.com/      | Limassol                           | Official Korg distributor                                                                         |
+| Evangelismos           | https://www.evangelismosmusic.com/EMS/ | Nicosia, Larnaca, Limassol         | Official Kurzweil distributor; also Artesia                                                       |
+| Music Avenue           | https://www.musicavenue.com.cy/        | Paphos                             | Instruments, studio, sound and lighting; Yamaha, Korg, Medeli pianos                              |
+| Technosound            | https://technosound.com.cy/en          | Nicosia                            | Pro audio and instruments; Korg, Casio, Dexibell pianos                                           |
+| Partassides            | https://partassides.cy/                | Nicosia                            | Instruments; Casio, Feurich, NUX pianos; piano rental                                             |
+| C.G. Georgallis        | https://www.cggeorgallis.com/          | Nicosia, Paralimni                 | Instruments; Orla pianos only                                                                     |
+| Socrates Savvides      | https://www.socratessavvides.com/      | Nicosia (Latsia)                   | Official Kawai distributor. No prices online, call                                                |
+| Tempo Piano House      | https://www.tempopianohouse.com.cy/    | Limassol                           | Yamaha, Kawai, used pianos, Korg rental. No catalog online, call                                  |
+
+Not piano sellers: Kyriakides Piano Gallery (kyriakides.eu, acoustic pianos
+only), Ahead Music (aheadmusic.com.cy, guitars, drums, audio).
 
 ## Detailed Product Categories
 

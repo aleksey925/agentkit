@@ -2,7 +2,7 @@
 
 Detailed product categories for each store. Referenced from `SKILL.md`.
 
-Last updated: 2026-08-09
+Last updated: 2026-12-08
 
 ---
 
@@ -170,7 +170,9 @@ Multi-category online marketplace — closest to a general department store.
 - **DIY:** Power tools, hand tools, painting, plumbing, electrical, safety,
   fixings
 - **Lifestyle:** Sports & outdoors (cycling, running, team/water/winter sports,
-  camping), musical instruments, arts & crafts, party & events, travel, gifts
+  camping), arts & crafts, party & events, travel, gifts. The musical
+  instruments subcategory no longer exists (2026-12-08); only toy keyboards
+  under Toys > Music toys
 - **Heating & Cooling:** ACs (split, portable), heaters (electric, gas, IR),
   fans, fireplaces
 - **Baby & Maternity:** Prams, car seats, baby furniture, feeding, baby
@@ -557,6 +559,8 @@ Site primarily in Greek.
   construction/creative/educational toys, plush toys, dolls, toy
   cars/vehicles/trains, RC toys, wooden toys, children's musical instruments,
   role play toys, baby toys; age-segmented (0-18+)
+- **Musical instruments** (`/root/hobbies/moysika-organa`): only recorders and
+  2 music accessories, no keyboards (2026-12-08)
 - **Books (extensive):** Foreign language, Greek literature & poetry,
   self-improvement & psychology, humanities, children's & YA, science &
   technology, economics & business, biographies, educational, arts, cooking,
@@ -795,3 +799,122 @@ instead
   repair, no weekend shipping (orders placed Sat/Sun ship Monday); delivery
   time is stated per product (in stock/24h, 2-4 or 5-7 business days); free
   shipping shown on phone listings
+
+---
+
+# Music Stores
+
+Checked on 2026-12-08 for digital pianos only. The other categories of these
+stores (guitars, drums, pro audio, studio) are not documented yet.
+
+### Nakas Music (nakas.com.cy)
+
+Official Yamaha distributor; also Roland, Kurzweil, Nord, Klavier, Orla,
+Donner, Pearl River. Nicosia, Nikis Avenue 2K, +357 22512088.
+
+**Notes:** Cloudflare lets the browser through at about 4 s between pages.
+Pagination and page size are JS dropdowns, but direct URLs work:
+`<category>/?ps=60` and `<category>/p2/?ps=60`. Product names mix Greek letters
+that look Latin (ΥΑΜΑΗΑ, ΒΚ, Βundle), so text search for "YAMAHA" or "Bundle"
+misses some. The same product sits under several URLs; the id at the end
+(`_872318/`) is the same. "YAMAHA CASHBACK" prices are BEFORE cashback: the
+buyer pays the full price and claims money back from Yamaha (amount on the
+product page). Many pianos come as bundles with stand, bench, headphones.
+
+**Digital pianos:** two categories, both needed:
+`/en/proionta/musical-instruments/pianos-electric-pianos/digital-stage-pianos/`
+(home and portable) and
+`/en/proionta/musical-instruments/pianos-electric-pianos/stage-pianos/`
+(P-S500, P-525, CP88, Nord, Kurzweil SP). Availability labels: "Available",
+"Available 7-12 working days", "Available upon request", "Is Expected", "Please
+call" with a SOLD OUT tag (not orderable).
+
+### Music Gallery (musicgallery.com.cy)
+
+Official Casio distributor; also Roland, Feurich. 4 stores: Nicosia (169
+Athalassas Ave), Limassol (Germasogeia), Larnaca, Paphos.
+
+**Notes:** WooCommerce. Sale items show a crossed-out old price; read the
+current one. Stock is one label for all 4 stores, so call the nearest store
+before going. Some products are hidden: not in any category or site search, but
+the product page works and can be bought (seen: Roland FP-10, GO-88P, F107,
+HP704, Casio CDP-S360, PX-770 BK). Pianos also sit outside the piano category:
+Roland RD-88EX under Synthesizers, Roland LX-6 under Upright Pianos.
+
+**Digital pianos:** `/product-category/keys/digital-pianos/` and its
+subcategories; the home pianos category has 3 pages.
+
+### Music Sound A. Tillirides & Son (musicsoundcyprus.com)
+
+Official Korg distributor. Limassol, 248 Leontiou A' Ave, +357 25337938.
+
+**Notes:** In-stock cards show only "Add to Cart" with no stock text; sold out
+items say "Out of Stock". Often the cheapest shop for Korg models.
+
+**Digital pianos:** `https://www.musicsoundcyprus.com/digital-pianos` (one
+page).
+
+### Evangelismos Music Stores (evangelismosmusic.com)
+
+Official Kurzweil distributor; also Artesia. Nicosia (65 Kennedy Ave), Larnaca,
+Limassol.
+
+**Notes:** The company runs three online shops with different prices:
+`evangelismosmusic.com/EMS/` (main), `evangelismosmusicstore.com` (same or
+lower) and `evangelismosmusic.store` (often 50-300 € higher). No stock labels,
+only "Add to Cart". URLs carry encoded session parameters; navigate through the
+menu: Keyboards-Pianos > Digital Pianos / Digital Grand Pianos / Stage Pianos.
+
+### Music Avenue (musicavenue.com.cy)
+
+Paphos, 22 Ioanni Kapodistria, +357 26950002. Instruments, studio, sound and
+lighting.
+
+**Notes:** WooCommerce. Listings include Sold Out items. "Onbackorder" means
+7-14 days delivery.
+
+**Digital pianos:** `/products/pianos-and-digital-pianos/digital-pianos/` and
+the Stage Pianos category next to it (Yamaha P-45, P-145, Korg B2, D1, SP-280).
+
+### Technosound (technosound.com.cy)
+
+Nicosia, 170 Athalassis Ave, +357 22811811. Pro audio and instruments.
+
+**Notes:** The page code holds every product card twice; count unique URLs.
+Many items (all Dexibell, Korg C1 Air, G1 Air) say "Contact for Price" with no
+cart. The piano category also lists Arturia AstroLab synths and a Dexibell
+sound module.
+
+**Digital pianos:** `/en/products/soft-and-hardware/digital-pianos` (one page).
+
+### Partassides & Co (partassides.cy)
+
+Nicosia, 9-11 Fokionos Street, +357 22662360.
+
+**Notes:** WooCommerce with stock labels. Digital piano rental: 50 € per month,
+9 months minimum.
+
+**Digital pianos:**
+`/product-category/instruments/wind-and-keyboard/piano-piano/` (Casio, Feurich,
+NUX).
+
+### C.G. Georgallis Music House (cggeorgallis.com)
+
+Nicosia (Strovolos) and Paralimni.
+
+**Digital pianos:** `/product-category/musical-instruments/electric-pianos/`
+(Orla only, mostly sold out).
+
+### Socrates C. Savvides (socratessavvides.com)
+
+Official Kawai distributor. Nicosia (Latsia), +357 22481000.
+
+**Notes:** No prices and no cart online, only model lists: digital pianos (CA,
+CN, CX, KDP, ES series, DG30) and Novus hybrids. Prices by phone.
+
+### Tempo Piano House (tempopianohouse.com.cy)
+
+Limassol, +357 99692905. Yamaha, Kawai, used and reconditioned pianos; sells
+and rents Korg digital pianos.
+
+**Notes:** No catalog, no models and no prices online; visits by appointment.
