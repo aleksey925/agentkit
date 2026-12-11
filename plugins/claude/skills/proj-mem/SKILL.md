@@ -146,7 +146,8 @@ user wants it captured without re-explaining.
 3. For each candidate, decide where it lives:
    - A rule that holds everywhere → `## Rules`, in short, with a link.
    - A rule of one part, or the reason of any rule → the doc of that part.
-   - A decision with the options turned down → a new ADR.
+   - A decision with the options turned down → a new ADR, or an edit of the ADR
+     on the same question.
    - A fact about an outside system → `docs/quirks.md`.
    - A new doc → a new line in the `## Docs` index.
    - A new command → `## Commands`.
@@ -178,13 +179,13 @@ in the "found N candidates" message rather than after writing.
 
 One kind of knowledge per place:
 
-| Place                     | Holds                                                                                                                                           | How it changes                                                                                                                                                                               |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `docs/design/<part>.md`   | how one part works and the rules it keeps, with the reasons                                                                                     | kept current: a change in behavior updates its doc in the same change                                                                                                                        |
-| `docs/ui/<screen>.md`     | how a screen looks and behaves, in a project with a UI                                                                                          | kept current the same way                                                                                                                                                                    |
-| `docs/adr/NNNN-<slug>.md` | one decision, with the options turned down                                                                                                      | a draft until merged into the main branch: rewritten or deleted freely; once merged, never rewritten: a new decision is a new file, and the old one's status names the file that replaced it |
-| `docs/quirks.md`          | facts about outside systems found by hitting them: browsers, libraries, git, the OS                                                             | grows; the fact is written here once, and a rule that depends on it cites it in a few words                                                                                                  |
-| `docs/plans/`             | plans of past and current work, and whatever comes with them (progress notes, reviews); their form is up to the tool or person that writes them | describes the code at the time it was written, not the code today                                                                                                                            |
+| Place                     | Holds                                                                                                                                           | How it changes                                                                                                                          |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/design/<part>.md`   | how one part works and the rules it keeps, with the reasons                                                                                     | kept current: a change in behavior updates its doc in the same change                                                                   |
+| `docs/ui/<screen>.md`     | how a screen looks and behaves, in a project with a UI                                                                                          | kept current the same way                                                                                                               |
+| `docs/adr/NNNN-<slug>.md` | one decision, with the options turned down                                                                                                      | always states the current decision: edited in place when the decision changes, deleted when the question is gone; git keeps the history |
+| `docs/quirks.md`          | facts about outside systems found by hitting them: browsers, libraries, git, the OS                                                             | grows; the fact is written here once, and a rule that depends on it cites it in a few words                                             |
+| `docs/plans/`             | plans of past and current work, and whatever comes with them (progress notes, reviews); their form is up to the tool or person that writes them | describes the code at the time it was written, not the code today                                                                       |
 
 Create only the types the project has content for. A doc may name files, types
 and functions: it is read while working on that part and changes together with
@@ -237,10 +238,27 @@ here.
 
 ### ADR
 
-Write an ADR only for a decision whose source names the options turned down or
-the reason against them. Never invent a reason: when the source gives none, the
-rule stays in its design doc without an ADR. The design doc keeps the rule and
-links to the ADR; the context and the options turned down live only in the ADR.
+Write an ADR only for a decision with a real choice: its source names the
+options turned down or the reason against them. Details of a part or a screen
+(colors, sizes, layout, a default value) are not such decisions and stay in its
+design or ui doc. Never invent a reason: when the source gives none, the rule
+stays in its design doc without an ADR. The design doc keeps the rule and links
+to the ADR; the context and the options turned down live only in the ADR.
+
+An ADR answers one question and always states the current answer, so a reader
+needs one file:
+
+- When the decision changes, edit the ADR in place: the new decision with its
+  reasons, and the old one moved to the options turned down with the reason it
+  was dropped. The title and the slug follow the decision; the number stays.
+- When the question is gone, delete the file and the links to it. Its number is
+  not reused.
+- A new ADR is for a new question, never for a new answer to an old one.
+- The options turned down list only options someone could propose again, each
+  with the reason it does not fit. Merge close variants into one item, and drop
+  an item whose reason no longer holds.
+
+Git keeps the history, so an ADR has no changelog and no "replaced by" status.
 
 ```
 # <N>. <The decision, as a short statement>
@@ -428,9 +446,9 @@ One kind of knowledge per place:
 
 - `docs/design/` - how a part works and the rules it keeps, with the reasons.
   Kept current: a change in behavior updates its doc in the same change.
-- `docs/adr/` - one decision per file, with the options turned down. Until an
-  ADR is merged into the main branch, it is a draft and can be rewritten or
-  deleted. Once merged, it is not rewritten: a new decision is a new file.
+- `docs/adr/` - one decision per file, with the options turned down. An ADR
+  always states the current decision: a change edits it in place, and the old
+  decision goes to the options turned down. Git keeps the history.
 - `docs/quirks.md` - facts about browsers, libraries, git and the OS, found by
   hitting them.
 
