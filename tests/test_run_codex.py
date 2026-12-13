@@ -17,6 +17,9 @@ USAGE = "usage: run-codex.sh [--preset NAME] [--model SLUG] [--effort LEVEL] '<p
 LOOKUP_FAILED = "warning: codex model lookup failed - skipping the codex model catalog\n"
 JQ_MISSING = "warning: jq not found - skipping the codex model catalog\n"
 ALL_LEVELS = ("low", "medium", "high", "xhigh", "max")
+GLOBAL_DOC = "the global rules"
+DOC_FALLBACK = 'project_doc_fallback_filenames=["CLAUDE.md"]'
+DEVELOPER_INSTRUCTIONS = "developer_instructions='''\n" + GLOBAL_DOC + "'''"
 
 FAKE_CODEX = """#!/bin/bash
 if [ "$1" = debug ]; then
@@ -217,6 +220,39 @@ def test_run_codex__model_without_reasoning_levels__keeps_preset_effort(
     )
 
 
+def test_run_codex__no_global_claude_md__passes_only_the_project_doc(run_codex: RunCodex, home_dir: Path) -> None:
+    # arrange
+    (home_dir / ".claude/CLAUDE.md").unlink()
+
+    # act
+    result = run_codex()
+
+    # assert
+    assert (result.returncode, result.stdout.splitlines(), result.stderr) == (
+        0,
+        expected_args("gpt-6.10-sol", "medium", (DOC_FALLBACK,)),
+        model_line("gpt-6.10-sol", "medium"),
+    )
+
+
+def test_run_codex__global_claude_md_holds_triple_quotes__skips_it_with_a_warning(
+    run_codex: RunCodex, home_dir: Path
+) -> None:
+    # arrange
+    global_doc = home_dir / ".claude/CLAUDE.md"
+    global_doc.write_text("a ''' b")
+
+    # act
+    result = run_codex()
+
+    # assert
+    assert (result.returncode, result.stdout.splitlines(), result.stderr) == (
+        0,
+        expected_args("gpt-6.10-sol", "medium", (DOC_FALLBACK,)),
+        model_line("gpt-6.10-sol", "medium") + f"warning: {global_doc} holds ''' - not passing it to codex\n",
+    )
+
+
 @pytest.mark.parametrize(
     ("args", "stderr"),
     [
@@ -311,22 +347,17 @@ def model_line(model: str | None, effort: str | None) -> str:
     return f"codex: model {model or '<codex default>'}, effort {effort or '<codex default>'}\n"
 
 
-def expected_args(model: str | None, effort: str | None) -> list[str]:
-    args = ["exec", "--sandbox", "read-only"]
+def expected_args(
+    model: str | None, effort: str | None, docs: tuple[str, ...] = (DOC_FALLBACK, DEVELOPER_INSTRUCTIONS)
+) -> list[str]:
+    settings = []
     if model:
-        args += ["-c", f"model={model}"]
+        settings.append(f"model={model}")
     if effort:
-        args += ["-c", f"model_reasoning_effort={effort}"]
-    return [
-        *args,
-        "-c",
-        "stream_idle_timeout_ms=3600000",
-        "-c",
-        f"project_doc={os.environ['HOME']}/.claude/CLAUDE.md",
-        "-c",
-        "project_doc=./CLAUDE.md",
-        PROMPT,
-    ]
+        settings.append(f"model_reasoning_effort={effort}")
+    settings += docs
+    args = ["exec", "--sandbox", "read-only", *[arg for kv in settings for arg in ("-c", kv)], PROMPT]
+    return "\n".join(args).splitlines()
 
 
 @pytest.fixture(name="catalog_file")
@@ -351,8 +382,16 @@ def bin_dir_fixture(tmp_path: Path) -> Path:
     return path
 
 
+@pytest.fixture(name="home_dir")
+def home_dir_fixture(tmp_path: Path) -> Path:
+    path = tmp_path / "home"
+    (path / ".claude").mkdir(parents=True)
+    (path / ".claude/CLAUDE.md").write_text(GLOBAL_DOC)
+    return path
+
+
 @pytest.fixture(name="run_codex_raw")
-def run_codex_raw_fixture(bin_dir: Path, catalog_file: Path, debug_log: Path) -> RunCodex:
+def run_codex_raw_fixture(bin_dir: Path, catalog_file: Path, debug_log: Path, home_dir: Path) -> RunCodex:
     bash = shutil.which("bash")
     assert bash is not None
     base_env = {key: value for key, value in os.environ.items() if key not in ("CODEX_PRESET", "CODEX_NO_OVERRIDES")}
@@ -365,6 +404,7 @@ def run_codex_raw_fixture(bin_dir: Path, catalog_file: Path, debug_log: Path) ->
             check=False,
             env={
                 **base_env,
+                "HOME": str(home_dir),
                 "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                 "CODEX_SANDBOX": "read-only",
                 "FAKE_CATALOG": str(catalog_file) if catalog_file.exists() else "",

@@ -15,9 +15,7 @@ file="$1"
 shift
 
 if [ $# -gt 0 ]; then
-    # single line with timestamp
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >> "$file"
 else
-    # multi-line from stdin
     cat >> "$file"
 fi

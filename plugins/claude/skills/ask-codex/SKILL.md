@@ -39,7 +39,8 @@ Gather context from the current conversation:
 4. **Specific question** - what exactly codex should analyze or answer
 
 The bundled `run-codex.sh` passes both the global and local `CLAUDE.md` as
-project context.
+project context: `~/.claude/CLAUDE.md` as developer instructions, and the
+project's `CLAUDE.md` as the fallback of `AGENTS.md`.
 
 ### Step 2: Construct Prompt
 
