@@ -18,7 +18,7 @@ e2e/                   playwright suite against a real binary
 vendor/                dependencies, checked in, `make deps` regenerates
 docs/design/           how each part works and the rules it keeps
 docs/ui/               how each screen looks and behaves
-docs/adr/              decisions, with the options turned down
+docs/adr/              decisions, with the rejected options
 docs/quirks.md         facts about browsers, libraries, git and the OS
 docs/plans/            plans of past and current work
 ```
@@ -62,9 +62,9 @@ One kind of knowledge per place:
 - `docs/design/` - how a part works and the rules it keeps, with the reasons.
   Kept current: a change in behavior updates its doc in the same change.
 - `docs/ui/` - how a screen looks and behaves. Kept current the same way.
-- `docs/adr/` - one decision per file, with the options turned down. An ADR
-  always states the current decision: a change edits it in place, and the old
-  decision goes to the options turned down. Git keeps the history.
+- `docs/adr/` - one decision per file, with the rejected options. An ADR always
+  states the current decision: a change edits it in place, and the old decision
+  goes to the rejected options. Git keeps the history.
 - `docs/quirks.md` - facts about browsers, libraries, git and the OS, found by
   hitting them. A rule cites a fact in a few words, and the fact is written
   there once.

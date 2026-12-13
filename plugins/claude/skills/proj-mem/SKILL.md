@@ -146,8 +146,8 @@ user wants it captured without re-explaining.
 3. For each candidate, decide where it lives:
    - A rule that holds everywhere → `## Rules`, in short, with a link.
    - A rule of one part, or the reason of any rule → the doc of that part.
-   - A decision with the options turned down → a new ADR, or an edit of the ADR
-     on the same question.
+   - A decision with the rejected options → a new ADR, or an edit of the ADR on
+     the same question.
    - A fact about an outside system → `docs/quirks.md`.
    - A new doc → a new line in the `## Docs` index.
    - A new command → `## Commands`.
@@ -183,7 +183,7 @@ One kind of knowledge per place:
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `docs/design/<part>.md`   | how one part works and the rules it keeps, with the reasons                                                                                     | kept current: a change in behavior updates its doc in the same change                                                                   |
 | `docs/ui/<screen>.md`     | how a screen looks and behaves, in a project with a UI                                                                                          | kept current the same way                                                                                                               |
-| `docs/adr/NNNN-<slug>.md` | one decision, with the options turned down                                                                                                      | always states the current decision: edited in place when the decision changes, deleted when the question is gone; git keeps the history |
+| `docs/adr/NNNN-<slug>.md` | one decision, with the rejected options                                                                                                         | always states the current decision: edited in place when the decision changes, deleted when the question is gone; git keeps the history |
 | `docs/quirks.md`          | facts about outside systems found by hitting them: browsers, libraries, git, the OS                                                             | grows; the fact is written here once, and a rule that depends on it cites it in a few words                                             |
 | `docs/plans/`             | plans of past and current work, and whatever comes with them (progress notes, reviews); their form is up to the tool or person that writes them | describes the code at the time it was written, not the code today                                                                       |
 
@@ -239,24 +239,24 @@ here.
 ### ADR
 
 Write an ADR only for a decision with a real choice: its source names the
-options turned down or the reason against them. Details of a part or a screen
+rejected options or the reason against them. Details of a part or a screen
 (colors, sizes, layout, a default value) are not such decisions and stay in its
 design or ui doc. Never invent a reason: when the source gives none, the rule
 stays in its design doc without an ADR. The design doc keeps the rule and links
-to the ADR; the context and the options turned down live only in the ADR.
+to the ADR; the context and the rejected options live only in the ADR.
 
 An ADR answers one question and always states the current answer, so a reader
 needs one file:
 
 - When the decision changes, edit the ADR in place: the new decision with its
-  reasons, and the old one moved to the options turned down with the reason it
-  was dropped. The title and the slug follow the decision; the number stays.
+  reasons, and the old one moved to the rejected options with the reason it was
+  dropped. The title and the slug follow the decision; the number stays.
 - When the question is gone, delete the file and the links to it. Its number is
   not reused.
 - A new ADR is for a new question, never for a new answer to an old one.
-- The options turned down list only options someone could propose again, each
-  with the reason it does not fit. Merge close variants into one item, and drop
-  an item whose reason no longer holds.
+- The rejected options list only options someone could propose again, each with
+  the reason it does not fit. Merge close variants into one item, and drop an
+  item whose reason no longer holds.
 
 Git keeps the history, so an ADR has no changelog and no "replaced by" status.
 
@@ -273,7 +273,7 @@ Status: accepted. Where it applies: [<part>](../design/<part>.md#<section>).
 
 <What was decided.>
 
-## Options turned down
+## Rejected options
 
 - <Option>: <why not, in the source's words.>
 
@@ -446,9 +446,9 @@ One kind of knowledge per place:
 
 - `docs/design/` - how a part works and the rules it keeps, with the reasons.
   Kept current: a change in behavior updates its doc in the same change.
-- `docs/adr/` - one decision per file, with the options turned down. An ADR
+- `docs/adr/` - one decision per file, with the rejected options. An ADR
   always states the current decision: a change edits it in place, and the old
-  decision goes to the options turned down. Git keeps the history.
+  decision goes to the rejected options. Git keeps the history.
 - `docs/quirks.md` - facts about browsers, libraries, git and the OS, found by
   hitting them.
 
