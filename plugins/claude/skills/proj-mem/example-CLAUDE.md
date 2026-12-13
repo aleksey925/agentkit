@@ -46,7 +46,7 @@ the link names.
   runs without a person confirming it. A delete is the one exception: it asks
   nothing and goes to a trash for a few minutes, with Undo in its toast.
   [remote sync](docs/design/remote-sync.md#conflicts-and-reset),
-  [ADR 20](docs/adr/0020-delete-to-a-trash-with-undo.md)
+  [ADR 20](docs/adr/0020-deleting-notes.md)
 - The built frontend is committed: a change in `web/` is followed by `make ui`
   and a commit of what it wrote. Nothing is fetched from a CDN.
   [frontend](docs/design/frontend.md#build-and-release)
@@ -62,9 +62,14 @@ One kind of knowledge per place:
 - `docs/design/` - how a part works and the rules it keeps, with the reasons.
   Kept current: a change in behavior updates its doc in the same change.
 - `docs/ui/` - how a screen looks and behaves. Kept current the same way.
-- `docs/adr/` - one decision per file, with the rejected options. An ADR always
-  states the current decision: a change edits it in place, and the old decision
-  goes to the rejected options. Git keeps the history.
+- `docs/adr/` - one question per file: its current decision and the rejected
+  options. Write one only for a decision that is costly to reverse or shapes
+  more than one part; a smaller choice stays in the doc of its part, with what
+  was tried. First look for an ADR on the same question and edit it in place:
+  the old decision goes to the rejected options with the reason it was dropped.
+  So does any option that was built or tested, marked `(tried)`, with what the
+  trial showed. The file name names the question and never changes, and the
+  rule the ADR backs links to it. When the question is gone, delete the file.
 - `docs/quirks.md` - facts about browsers, libraries, git and the OS, found by
   hitting them. A rule cites a fact in a few words, and the fact is written
   there once.

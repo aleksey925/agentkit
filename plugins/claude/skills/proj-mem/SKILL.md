@@ -4,7 +4,8 @@ description:
   Write, refactor, or extend the **project-root** `CLAUDE.md` (the one at the
   repository root), and the project docs it indexes (`docs/design`, `docs/adr`,
   `docs/quirks.md`, ...). Also use it to split a `CLAUDE.md` that grew too long
-  into those docs. NOT for `~/.claude/CLAUDE.md` (user-global),
+  into those docs. Run with no request, it creates them, or brings the existing
+  ones up to the current format. NOT for `~/.claude/CLAUDE.md` (user-global),
   `.claude.local.md` (personal override), or nested package-level `CLAUDE.md`
   files - different scope and style.
 ---
@@ -76,9 +77,14 @@ anything else.
 | Mode                        | Trigger                                                                                                                                                               | Action                                                                                 |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | **A. Create**               | `./CLAUDE.md` does not exist                                                                                                                                          | Build the file from scratch (interview + derive).                                      |
-| **B. Refactor**             | File exists; user asks to "rewrite", "restructure", "clean up", "fix the structure of"                                                                                | Restructure under the template, preserving meaning.                                    |
+| **B. Refactor**             | File exists; user asks to "rewrite", "restructure", "clean up", "fix the structure of", or runs the skill with no request                                             | Bring `CLAUDE.md` and `docs/` to the current format, preserving meaning.               |
 | **C. Augment from session** | File exists; user asks to "add", "update", "save this to", "record", "fold in", "записать", "обновить" - referring to something discussed in the current conversation | Read the existing file + extract relevant decisions from the live conversation; merge. |
 | **D. Split into docs**      | File exists and holds rules of one part, reasons or long explanations; or the user asks to move knowledge out of it ("too big", "ADR", "docs")                        | Follow "Moving knowledge out of CLAUDE.md" below.                                      |
+
+Run with no request, the skill picks the mode from the repo alone: Mode A when
+`./CLAUDE.md` does not exist, Mode B when it does. It does not read the current
+conversation for things to save: that is Mode C, and it runs only when the user
+asks for it.
 
 If it's ambiguous, ask once: _"do you want me to restructure the existing file,
 or fold in what we just discussed?"_
@@ -125,7 +131,13 @@ or fold in what we just discussed?"_
 5. If the file contains content that holds in every project of the user,
    surface it: _"these look like global preferences - want me to drop them
    here, or move to `~/.claude/CLAUDE.md`?"_ Don't silently delete.
-6. Show a diff (or the new file) and confirm before overwriting.
+6. Bring every doc under `docs/` to the formats in "Docs" below, preserving
+   meaning: design and ui docs, `docs/quirks.md`, and the ADRs, migrated as
+   "Migrating old ADRs" says. Leave `docs/plans/` as it is, apart from links to
+   files that were renamed or deleted.
+7. List the changes, file by file, and confirm before writing.
+8. After writing, check that every link and anchor resolves, and that code and
+   comments name no doc that is gone.
 
 ### Mode C - Augment from session
 
@@ -139,6 +151,8 @@ user wants it captured without re-explaining.
    - Concern _contracts_, _conventions_, _invariants_, _forbidden patterns_,
      _deviations from a standard_.
    - OR concern _commands the user runs_ that are missing from the file.
+   - OR are _an option that was built or tested_ and turned down, with what the
+     trial showed, even when the decision did not change.
 
    Skip: code that was written, bugs that were fixed, ephemeral context (PR
    numbers, ticket IDs), things already obvious from reading the code.
@@ -146,8 +160,11 @@ user wants it captured without re-explaining.
 3. For each candidate, decide where it lives:
    - A rule that holds everywhere → `## Rules`, in short, with a link.
    - A rule of one part, or the reason of any rule → the doc of that part.
-   - A decision with the rejected options → a new ADR, or an edit of the ADR on
-     the same question.
+   - A decision that passes the bar in "ADR" below → an edit of the ADR on the
+     same question; look through `docs/adr/` for it first. A new ADR only when
+     there is none. A smaller choice → the doc of its part.
+   - An option that was tried and turned down → `Rejected options` of the ADR
+     on that question, or the reason of the rule in the doc of its part.
    - A fact about an outside system → `docs/quirks.md`.
    - A new doc → a new line in the `## Docs` index.
    - A new command → `## Commands`.
@@ -179,13 +196,13 @@ in the "found N candidates" message rather than after writing.
 
 One kind of knowledge per place:
 
-| Place                     | Holds                                                                                                                                           | How it changes                                                                                                                          |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `docs/design/<part>.md`   | how one part works and the rules it keeps, with the reasons                                                                                     | kept current: a change in behavior updates its doc in the same change                                                                   |
-| `docs/ui/<screen>.md`     | how a screen looks and behaves, in a project with a UI                                                                                          | kept current the same way                                                                                                               |
-| `docs/adr/NNNN-<slug>.md` | one decision, with the rejected options                                                                                                         | always states the current decision: edited in place when the decision changes, deleted when the question is gone; git keeps the history |
-| `docs/quirks.md`          | facts about outside systems found by hitting them: browsers, libraries, git, the OS                                                             | grows; the fact is written here once, and a rule that depends on it cites it in a few words                                             |
-| `docs/plans/`             | plans of past and current work, and whatever comes with them (progress notes, reviews); their form is up to the tool or person that writes them | describes the code at the time it was written, not the code today                                                                       |
+| Place                     | Holds                                                                                                                                           | How it changes                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `docs/design/<part>.md`   | how one part works and the rules it keeps, with the reasons                                                                                     | kept current: a change in behavior updates its doc in the same change                                                         |
+| `docs/ui/<screen>.md`     | how a screen looks and behaves, in a project with a UI                                                                                          | kept current the same way                                                                                                     |
+| `docs/adr/NNNN-<slug>.md` | one question: its current decision and the rejected options                                                                                     | edited in place when the decision changes, under the same file name; deleted when the question is gone; git keeps the history |
+| `docs/quirks.md`          | facts about outside systems found by hitting them: browsers, libraries, git, the OS                                                             | grows; the fact is written here once, and a rule that depends on it cites it in a few words                                   |
+| `docs/plans/`             | plans of past and current work, and whatever comes with them (progress notes, reviews); their form is up to the tool or person that writes them | describes the code at the time it was written, not the code today                                                             |
 
 Create only the types the project has content for. A doc may name files, types
 and functions: it is read while working on that part and changes together with
@@ -197,7 +214,8 @@ code comment.
 The part's name as the title, one line on what the doc covers, then a section
 per topic. Each rule is a bullet: the rule, its exception if there is one, and
 its reason, in one paragraph. A reason is never invented: when the source gives
-none, the rule stands without one. A rule backed by an ADR or a quirk links to
+none, the rule stands without one. When another option was built or tested, the
+reason says what the trial showed. A rule backed by an ADR or a quirk links to
 it.
 
 ```
@@ -238,32 +256,51 @@ here.
 
 ### ADR
 
-Write an ADR only for a decision with a real choice: its source names the
-rejected options or the reason against them. Details of a part or a screen
-(colors, sizes, layout, a default value) are not such decisions and stay in its
-design or ui doc. Never invent a reason: when the source gives none, the rule
-stays in its design doc without an ADR. The design doc keeps the rule and links
-to the ADR; the context and the rejected options live only in the ADR.
+Write an ADR only for a decision that is costly to reverse or shapes more than
+one part, and whose source names the rejected options or the reason against
+them. A choice inside one part or screen (a color, a size, a layout, a default)
+stays in its design or ui doc, even when options were discussed. Never invent a
+reason: when the source gives none, the rule stays in its design doc without an
+ADR. The design doc keeps the rule and links to the ADR; the context and the
+rejected options live only in the ADR.
 
 An ADR answers one question and always states the current answer, so a reader
 needs one file:
 
-- When the decision changes, edit the ADR in place: the new decision with its
-  reasons, and the old one moved to the rejected options with the reason it was
-  dropped. The title and the slug follow the decision; the number stays.
+- The file name names the question, not the answer: `0020-deleting-notes.md`,
+  not `0020-delete-to-a-trash.md`. It never changes, so a link to it holds
+  whatever the decision becomes. The title names the decision and changes with
+  it.
+- When the decision changes, edit the ADR in place: the new decision and its
+  reasons in `Context` and `Decision`, and the old decision moved to
+  `Rejected options` with the reason it was dropped, by the rules below. Then
+  search the repo for the file name and update, in the same change, every rule
+  that links to it.
 - When the question is gone, delete the file and the links to it. Its number is
   not reused.
 - A new ADR is for a new question, never for a new answer to an old one.
-- The rejected options list only options someone could propose again, each with
-  the reason it does not fit. Merge close variants into one item, and drop an
-  item whose reason no longer holds.
 
-Git keeps the history, so an ADR has no changelog and no "replaced by" status.
+`Rejected options` keeps the experience behind the decision, not the history of
+its changes. Each option has the reason it does not fit:
+
+- An option that was built or tested, on a branch or in the main branch, is
+  always listed. Mark it `(tried)` and say what the trial showed.
+- An option that was only discussed is listed without the mark, and only if
+  someone could propose it again.
+- Merge close variants into one item, and keep what each trial showed.
+- When a rejected option becomes the decision, remove its item. The decision it
+  replaces is listed by the same rules.
+- When the reason against an option no longer holds, do not drop the item: tell
+  the user the decision may need a second look. They keep the decision with a
+  new reason against the option, or change the decision.
+
+The status is always `accepted`. There is no `superseded` status and no
+"replaced by" link, and an ADR has no changelog: git keeps the history.
 
 ```
 # <N>. <The decision, as a short statement>
 
-Status: accepted. Where it applies: [<part>](../design/<part>.md#<section>).
+Status: accepted.
 
 ## Context
 
@@ -276,6 +313,7 @@ Status: accepted. Where it applies: [<part>](../design/<part>.md#<section>).
 ## Rejected options
 
 - <Option>: <why not, in the source's words.>
+- <Option> (tried): <what the trial showed.>
 
 ## Consequences
 
@@ -284,6 +322,80 @@ Status: accepted. Where it applies: [<part>](../design/<part>.md#<section>).
 
 `Context` and `Consequences` may be left out when the source has nothing for
 them.
+
+An ADR whose decision has changed once, `docs/adr/0020-deleting-notes.md`:
+
+```
+# 20. A delete goes to a trash, with Undo in its toast
+
+Status: accepted.
+
+## Context
+
+Nothing destructive runs without a person confirming it. A delete asked for
+confirmation every time, and people confirmed it without reading: a note
+deleted by mistake was gone, and sync removed it from every device.
+
+## Decision
+
+A delete asks nothing. The note goes to a trash for a few minutes, and the
+toast that reports the delete offers Undo.
+
+## Rejected options
+
+- Hide the note instead of deleting it: a hidden note still shows up in search
+  and is still synced.
+- A trash folder kept for good: nobody empties it, and its notes show up in
+  search.
+- A confirmation dialog on every delete (tried): people confirmed it without
+  reading, so it did not stop a mistake.
+
+## Consequences
+
+- A delete is the one exception to the rule that nothing destructive runs
+  without a person confirming it.
+```
+
+### Migrating old ADRs
+
+Skip this section when the project's `CLAUDE.md` already said before this run
+that an ADR's file name names the question: its ADRs are migrated.
+
+A project written under the old rule may have a chain of ADRs on one question,
+each superseded by the next. Mode B turns each chain into one file:
+
+1. Keep the number of the first ADR of the chain, and rename the file to name
+   the question. Migration is the only time an ADR's file name changes.
+2. Take `Context` and `Decision` from the last ADR of the chain, and its
+   rejected options.
+3. Move the decision and the rejected options of each earlier ADR to
+   `Rejected options`, by the rules above. The reason against an old decision
+   is the one the ADR that replaced it gives. Never invent a reason or a trial:
+   when no reason is given, the item names the old decision only, and it is
+   marked `(tried)` only when the source shows it was built or tested.
+4. Delete the other files of the chain, and point every link to them, and to
+   the old name of the kept file, at the kept file.
+
+Then bring every ADR to the template:
+
+- A doc links to the ADR behind its rule, and the ADR does not list the docs.
+  Before dropping `Where it applies`, check that each doc it names links to the
+  ADR, and add the missing links. An ADR that no doc links to gets a link from
+  the rule it backs.
+- The status line is `Status: accepted.` and nothing else: drop
+  `Where it applies` and the links to other ADRs. `proposed` becomes `accepted`
+  too, and a rule about `proposed` in `CLAUDE.md` is dropped: any ADR can be
+  edited in place now.
+- An ADR whose status says the question is gone (`deprecated`) is listed to the
+  user as a candidate to delete, not deleted silently.
+- A section of options (`Options turned down`, `Alternatives`,
+  `Considered options`) becomes `Rejected options`, without the chosen option.
+- A file whose name states the answer is renamed to name the question, with
+  every link updated in the same change, also in `docs/plans/`, code and
+  comments.
+- An ADR that does not pass the bar in "ADR" above is listed to the user, with
+  an offer to move it to the doc of its part together with its reasons and
+  rejected options. It is moved only if the user agrees.
 
 ### Moving knowledge out of CLAUDE.md
 
@@ -446,9 +558,14 @@ One kind of knowledge per place:
 
 - `docs/design/` - how a part works and the rules it keeps, with the reasons.
   Kept current: a change in behavior updates its doc in the same change.
-- `docs/adr/` - one decision per file, with the rejected options. An ADR
-  always states the current decision: a change edits it in place, and the old
-  decision goes to the rejected options. Git keeps the history.
+- `docs/adr/` - one question per file: its current decision and the rejected
+  options. Write one only for a decision that is costly to reverse or shapes
+  more than one part; a smaller choice stays in the doc of its part, with what
+  was tried. First look for an ADR on the same question and edit it in place:
+  the old decision goes to the rejected options with the reason it was dropped.
+  So does any option that was built or tested, marked `(tried)`, with what the
+  trial showed. The file name names the question and never changes, and the
+  rule the ADR backs links to it. When the question is gone, delete the file.
 - `docs/quirks.md` - facts about browsers, libraries, git and the OS, found by
   hitting them.
 
