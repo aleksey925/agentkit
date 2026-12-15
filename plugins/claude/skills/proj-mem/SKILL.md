@@ -49,7 +49,7 @@ In this order:
 2. `## Related projects` - only when a task here may need another project
 3. `## Layout`
 4. `## Rules`
-5. `## Docs` - once the project has `docs/`
+5. `## Docs` - always, even when there are no docs yet (see "Docs" below)
 6. `## Commands`
 
 Nothing else at the top level. No "Code style", "Testing guidelines", "Git
@@ -116,8 +116,8 @@ or fold in what we just discussed?"_
    (`<!-- TODO: add rules as they emerge -->`) instead of fabricating.
 
 4. Write the file using the templates below, and a doc under `docs/` for every
-   rule of one part. Show the result and ask whether any section needs
-   tweaking.
+   rule of one part, and `## Docs`. Show the result and ask whether any section
+   needs tweaking.
 
 ### Mode B - Refactor
 
@@ -136,7 +136,8 @@ or fold in what we just discussed?"_
    "Migrating old ADRs" says. Leave `docs/plans/` as it is, apart from links to
    files that were renamed or deleted.
 7. List the changes, file by file, and confirm before writing.
-8. After writing, check that every link and anchor resolves, and that code and
+8. If `CLAUDE.md` has no `## Docs`, add it.
+9. After writing, check that every link and anchor resolves, and that code and
    comments name no doc that is gone.
 
 ### Mode C - Augment from session
@@ -546,10 +547,17 @@ the link names.
 
 ### Docs
 
-The section says in one line what each place under `docs/` holds and how it
-changes, then gives the index: one line per doc, the words a task will use,
-then a link. The index lists every doc a task may need, not only the ones in
-`docs/`: the README of a part, the guide of a test suite.
+The section is always in `CLAUDE.md`. It says in one line what each place under
+`docs/` holds and how it changes, then gives the index: one line per doc, the
+words a task will use, then a link. The index lists every doc a task may need,
+not only the ones in `docs/`: the README of a part, the guide of a test suite.
+
+While there are no docs, the section keeps the places and has no index, so a
+session that learns something knows where to put it. `docs/plans/` is not a doc
+of this kind and does not count. Do not create empty files: a doc is written
+when there is something to put in it, and its line goes to the index in the
+same edit. When writing or refactoring, run `git check-ignore docs/` and tell
+the user if `docs/` is ignored: a new doc would not reach git.
 
 ```
 ## Docs
