@@ -9,10 +9,18 @@ python_version=3.12
 export HF_HOME=$cache/models
 export UV_PYTHON_INSTALL_DIR=$cache/python
 
-if [ $# -eq 0 ]; then
-    echo "usage: media.sh transcribe|contact-sheet|key-frames <args>" >&2
-    exit 2
-fi
+usage="usage: media.sh transcribe|contact-sheet|key-frames <args>, or --help after a command"
+case ${1:-} in
+    transcribe | contact-sheet | key-frames) ;;
+    -h | --help)
+        echo "$usage"
+        exit
+        ;;
+    *)
+        echo "$usage" >&2
+        exit 2
+        ;;
+esac
 
 runnable() {
     case $1 in
@@ -45,24 +53,22 @@ missing() {
 runnable ffprobe || missing "ffprobe is not runnable"
 runnable uv || missing "uv is not runnable"
 encoders=$(ffmpeg -hide_banner -encoders 2>/dev/null) || missing "ffmpeg is not runnable"
-# a minimal ffmpeg build without libwebp fails every frame grab, which the
-# frame commands would read as the end of the video
-[[ $encoders == *libwebp* ]] || missing "this ffmpeg has no libwebp encoder"
 
 if [ "$1" != transcribe ]; then
+    [[ $encoders == *libwebp* ]] || missing "this ffmpeg has no libwebp encoder"
     exec uv run --quiet --no-project --python "$python_version" "$here/media.py" "$@"
 fi
 shift
 
 # a rebuilt machine can keep the venv folder but lose its interpreter, so
 # probe the python rather than trusting the directory
-if ! "$venv/bin/python" -c "import faster_whisper, moondream" 2>/dev/null; then
+if ! "$venv/bin/python" -c "import faster_whisper, moondream, transformers" 2>/dev/null; then
     echo "setting up $venv" >&2
     rm -rf "$venv"
     uv venv --quiet --python "$python_version" "$venv"
     # the default torch build pulls 4 GB of CUDA libraries that a CPU run never uses
     uv pip install --quiet --python "$venv/bin/python" --torch-backend cpu \
-        faster-whisper==1.2.1 moondream==2.6.1
+        faster-whisper==1.2.1 moondream==2.6.1 transformers==5.27.1
 fi
 
 exec "$venv/bin/python" "$here/transcribe.py" "$@"

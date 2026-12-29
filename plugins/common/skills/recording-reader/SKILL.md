@@ -2,8 +2,8 @@
 name: recording-reader
 description: >-
   Get what is said and shown in a video or audio file: a timestamped transcript
-  of the speech (Parakeet or Whisper, runs locally), contact sheets, key
-  frames, single frames and slices. Use whenever the user gives a recording
+  of the speech that tells the speakers apart (runs locally), contact sheets,
+  key frames, single frames and slices. Use whenever the user gives a recording
   (mp4, mov, mkv, webm, mp3, m4a, wav and so on) and wants to know what is in
   it, or when another skill needs a transcript or frames from one.
 ---
@@ -12,7 +12,7 @@ description: >-
 
 A recording carries two sources, and they answer different questions:
 
-- **the sound** says what people said, in the order they said it;
+- **the sound** says what people said, who said it and in what order;
 - **the picture** shows what was on screen: slides, documents, code, names. It
   is the only place where text is spelled correctly.
 
@@ -45,46 +45,57 @@ Everything else the script builds itself on first use and keeps in one cache
 folder:
 
     $RECORDING_READER_CACHE     default: ~/.cache/agentkit/recording-reader
-      venv/                     Parakeet, faster-whisper and their dependencies
+      venv/                     the speech and speaker models' libraries
       python/                   the interpreter the venv runs on
       models/                   speech models, HF_HOME points here
 
 The cache is shared by every project and every skill that uses this one, so a
 model downloads once. `parakeet-ultra` is about 1.2 GB, `large-v3-turbo` about
-1.6 GB, `large-v3` about 3 GB. Never delete the cache and never install these
-packages anywhere else. On a machine that is rebuilt often, such as a
-container, set `RECORDING_READER_CACHE` to a folder that survives the rebuild.
+1.6 GB, `large-v3` about 3 GB, the speaker model about 0.4 GB. Never delete the
+cache and never install these packages anywhere else. On a machine that is
+rebuilt often, such as a container, set `RECORDING_READER_CACHE` to a folder
+that survives the rebuild.
 
 The first `transcribe` builds the venv and downloads the model, which takes a
 few minutes. A warning about `HF_TOKEN` during the download is harmless.
 
 ## Look at the file first
 
-    ffprobe -v error -show_entries format=duration:stream=codec_type,width,height \
+    ffprobe -v error -show_entries format=duration:stream=codec_type,width,height:stream_disposition=attached_pic \
         -of compact <file>
 
-It tells you how long the recording is and whether it has a picture at all.
+It tells you how long the recording is and whether it has a picture at all. A
+video stream with `attached_pic=1` is only the cover of an audio file.
 
 ## Order of work
 
 1. Start `transcribe` in the background. It is the slowest step: an hour of
-   speech takes about three minutes with the default model, and about ten with
+   speech takes about five minutes with the default model, and more with
    `large-v3-turbo`.
 2. While it runs, make the contact sheets and read every one of them.
 3. Make the key frames and open the ones the contact sheets point at.
 4. Read the transcript end to end, with the frames in mind. Names and terms
    that the speech model garbled are usually readable on a frame.
+5. When there are several speakers, put names in place of the numbers, see "Who
+   is who".
 
-For an audio file, only step 1 and step 4 apply.
+For an audio file, only steps 1, 4 and 5 apply.
 
 ## transcribe
 
     "SKILL_DIR/scripts/media.sh" transcribe <file> <out.txt> \
         [--model large-v3-turbo --language ja] [--start 720 --duration 180]
 
-Writes one line per phrase, `[HH:MM:SS] text`. Times are from the start of the
-file, also when `--start` is given. The transcript does not say who is
-speaking; judge that by the sense of the phrase.
+Writes one line per phrase, `[HH:MM:SS] Speaker 1: text`, and starts a new line
+where the voice changes. Times are from the start of the file, also when
+`--start` is given. Speakers are numbered in the order they first talk, and a
+recording with one voice gets no labels. The voices are told apart by
+`nvidia/Nemotron-3-Diarization`, in any language, up to 8 of them.
+
+At the end it prints how long each speaker talked and when their longest lines
+were:
+
+    Speaker 2: talks for 00:01:38, longest lines at 00:04:42, 00:04:59, 00:13:19
 
 The default model is `parakeet-ultra`. It knows 25 European languages: English,
 Russian, Ukrainian, German, French, Spanish, Italian, Portuguese, Dutch,
@@ -98,36 +109,88 @@ For any other language, use a Whisper model and pass the language:
 from the first 30 seconds, and a silent or musical start leads to a wrong
 guess.
 
+When you do not know the language, first run a minute with speech in it, with
+`--model large-v3-turbo --start <s> --duration 60`: it prints
+`detected language`.
+
+All audio tracks of a file are mixed together, because some recorders keep the
+microphone and the other side of the call apart. When the tracks are
+translations of each other, as in a film, cut out one first:
+`ffmpeg -i <file> -map 0:a:0 one.wav`.
+
+## Who is who
+
+The model tells voices apart but does not know names. Find them yourself, from
+the strongest source to the weakest:
+
+1.  **The picture.** Grab a frame at each of the printed moments of a speaker:
+    only one person talks then. In a call, most apps mark the tile of the
+    person who is talking. In filmed video, see whose lips move and look for a
+    caption or a name badge. Check two or three moments, because the mark can
+    lag behind the voice. Two traps in calls: an app may not mark the person
+    who made the recording (Teams does not), so when one speaker talks and no
+    tile is ever marked, it is most likely them; and a name in the corner of a
+    shared screen is the one who shares, not the one who talks.
+2.  **The words.** This is all there is in an audio file. People introduce
+    themselves, a host names the guests, and a person called by name usually
+    answers in the next line.
+3.  **The role.** When no name comes up, a role seen from the talk ("teacher",
+    "client") is still better than a number.
+
+Then replace the labels in the transcript, for example:
+
+    sed -e 's/] Speaker 1:/] Anna:/' -e 's/] Speaker 2:/] Client:/' \
+        transcript.txt > named.txt
+
+Keep the number when you are not sure, and say so: a wrong name puts words in
+somebody's mouth.
+
 ## contact-sheet
 
     "SKILL_DIR/scripts/media.sh" contact-sheet <video> <out-dir> \
-        [--every 60] [--columns 4] [--rows 6]
+        [--every <seconds>] [--columns 4] [--rows 6]
 
-Takes one frame every `--every` seconds, starting at half that interval, and
-tiles them into `contact-sheet-N.webp`, left to right and top to bottom. It
-prints the time range of each sheet. Text on the tiles is too small to read and
-that is fine: a sheet is the map of the recording. It shows where the screen
-changes, where a camera fills the screen, and which stretches are worth a
-closer look.
+Takes one frame a minute, or 24 frames in all when the video is shorter than 24
+minutes; `--every` sets another step. It starts at half the step and tiles them
+into `contact-sheet-N.webp`, left to right and top to bottom. It prints the
+time range of each sheet. Text on the tiles is too small to read and that is
+fine: a sheet is the map of the recording. It shows where the screen changes,
+where a camera fills the screen, and which stretches are worth a closer look.
 
 ## key-frames
 
     "SKILL_DIR/scripts/media.sh" key-frames <video> <out-dir> \
-        [--step 10] [--threshold 6] [--crop 0,0.2,0.86,0.73] [--compare 0,0,0.86,1]
+        [--min-change 3] [--width 2000]
 
-Looks at a frame every `--step` seconds and keeps it as `HH-MM-SS.webp` when it
-differs from the last kept frame by more than `--threshold` (mean pixel
-difference, 0-255). Regions are `left,top,width,height` as fractions:
+Looks at every second of the video and saves the whole frame as `HH-MM-SS.webp`
+each time a new screen appears and stops moving. An hour of screen recording
+takes about two minutes. There is nothing to set up: parts of the picture that
+move all the time, such as cameras or a playing video, are found and left out,
+wherever they are and even when the windows move.
 
-- `--crop` keeps only that part of the frame, for example the shared window
-  without the menu bar and the dock;
-- `--compare` is the part of the cropped frame that decides what is new. Use it
-  to leave out things that move all the time and mean nothing, such as a camera
-  strip, a clock or a taskbar.
+- `--min-change` is how much of the screen, in percent, must change to make a
+  new frame. Lower it when a whiteboard fills up slowly or the document takes a
+  small part of the screen.
+- `--width` is the largest width of a saved frame. The default keeps the text
+  of a shared window readable.
 
-Check the crop on the contact sheet before a long run. Then curate the result:
-delete near-duplicates and frames with nothing useful, and rename each keeper
-so the name says what is on it.
+It also prints the stretches somebody scrolled through without a stop:
+
+    scrolled through without a stop: 00:21:41 - 00:21:49
+
+No frame is saved from them. Movement in one place for more than about 12
+seconds counts as a playing video, so a long scroll is not reported, and the
+screen right after it can be missed too. Compare the frames with the contact
+sheet. When one may hold something you have not seen, grab a moment from it
+with plain ffmpeg.
+
+This is made for screens. In filmed footage, where the whole picture moves, it
+keeps almost nothing: use `contact-sheet` with a small `--every` instead.
+
+Then curate the result: delete near-duplicates and frames with nothing useful,
+and rename each keeper so the name says what is on it. The frames show the
+whole screen, so before a frame goes into a result that others will see, check
+it for windows that do not belong there, and crop those out.
 
 ## Plain ffmpeg for the rest
 
@@ -135,18 +198,23 @@ Put `-ss` before `-i`: ffmpeg then jumps to that point instead of decoding
 everything before it, which matters on a file of several gigabytes.
 
     # one frame, at 15:50
-    ffmpeg -v error -ss 950 -i <video> -frames:v 1 -vf "scale=1280:-2" \
+    ffmpeg -v error -noaccurate_seek -ss 950 -i <video> -frames:v 1 \
+        -vf "tpad=stop=-1:stop_mode=clone,fps=25:start_time=0,scale=1280:-2" \
         -c:v libwebp -quality 80 frame.webp -y
 
     # the same frame, cropped to a region in pixels: crop=width:height:x:y
-    ffmpeg -v error -ss 950 -i <video> -frames:v 1 \
-        -vf "crop=2980:1640:20:440,scale=1280:-2" -c:v libwebp -quality 80 frame.webp -y
+    ffmpeg -v error -noaccurate_seek -ss 950 -i <video> -frames:v 1 \
+        -vf "tpad=stop=-1:stop_mode=clone,fps=25:start_time=0,crop=2980:1640:20:440,scale=1280:-2" -c:v libwebp -quality 80 frame.webp -y
 
     # a slice, three minutes from 12:00, without re-encoding
     ffmpeg -v error -ss 720 -t 180 -i <file> -c copy slice.mp4 -y
 
     # the sound only, in the format speech tools expect
     ffmpeg -v error -i <file> -vn -ac 1 -ar 16000 -c:a pcm_s16le audio.wav -y
+
+Keep `-noaccurate_seek`, `tpad` and `fps` in the frame commands: some recorders
+store a frame only when the screen changes, and a plain `-ss` then returns the
+screen that comes next.
 
 A slice made with `-c copy` starts at the nearest key frame of the stream, so
 it can begin a few seconds early. Drop `-c copy` when the cut must be exact.
@@ -165,14 +233,23 @@ it can begin a few seconds early. Drop `-c copy` when the cut must be exact.
     not know. To check a doubtful stretch, redo only that stretch with the full
     model: `--model large-v3 --language <code> --start <s> --duration <s>`.
 3.  **Memory.** `parakeet-ultra` peaks at about 5.7 GB, whatever the length.
-    `large-v3-turbo` peaks at about 2.8 GB on an hour of speech. `large-v3`
-    peaks at about 5.6 GB and gets killed on anything longer than a few minutes
-    on an 8 GB machine, which is why the step above cuts a stretch first.
-4.  **Key frames miss slow and small changes.** A slow scroll, or a whiteboard
-    where a few words are added at a time, never crosses the threshold between
-    two samples. When a contact sheet shows a screen you have no key frame for,
-    grab that moment by hand with plain ffmpeg.
-5.  **A screen recording catches everything on the screen.** Mail, chats,
+    The speaker model takes 1.6 GB on 17 minutes and 4.8 GB on an hour and a
+    half, so split a recording of several hours with `--start` and
+    `--duration`. The numbers start anew in each part. `large-v3-turbo` peaks
+    at about 2.8 GB on an hour of speech. `large-v3` peaks at about 5.6 GB and
+    gets killed on anything longer than a few minutes on an 8 GB machine, which
+    is why the step above cuts a stretch first.
+4.  **Speaker labels are a good guess.** In three test meetings of four people
+    1 to 6 words in a hundred got the wrong speaker. The mistakes sit where
+    people interrupt each other, on short replies such as "yes", and between
+    two similar voices, which can even merge into one speaker. Before you write
+    down who promised or decided something, check that the lines around it make
+    sense with that speaker. With more than 8 people some share a number.
+5.  **Key frames miss small changes.** A whiteboard where a few words are added
+    at a time may stay under the limit. When a contact sheet shows a screen you
+    have no key frame for, lower `--min-change` or grab that moment by hand
+    with plain ffmpeg.
+6.  **A screen recording catches everything on the screen.** Mail, chats,
     terminals and other windows show up whenever the recorder ran during a
     break. Spot them on the contact sheets, skip those frames, and never copy
     their content into the result.

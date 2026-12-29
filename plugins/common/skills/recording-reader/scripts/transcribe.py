@@ -1,4 +1,4 @@
-"""Speech of a video or audio file to "[HH:MM:SS] text" lines.
+"""Speech of a video or audio file to "[HH:MM:SS] Speaker N: text" lines.
 
 Run it through media.sh, which keeps the virtualenv and the models in one
 cache folder.
@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
-import subprocess
+import sys
 import tempfile
 import time
 import wave
@@ -17,35 +17,11 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
-from media import stamp
+from media import SAMPLE_RATE, extract_audio, input_file, stamp
+from speakers import Turn, Word, split_by_speaker, summarize
 
-SAMPLE_RATE = 16000
 PARAKEET = "parakeet-ultra"
-
-
-def extract_audio(source: Path, dest: Path, start: float, duration: float | None) -> None:
-    subprocess.run(
-        [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-ss",
-            str(start),
-            "-i",
-            str(source),
-            *(["-t", str(duration)] if duration else []),
-            "-vn",
-            "-ac",
-            "1",
-            "-ar",
-            str(SAMPLE_RATE),
-            "-c:a",
-            "pcm_s16le",
-            str(dest),
-            "-y",
-        ],
-        check=True,
-    )
+DIARIZER = "nvidia/Nemotron-3-Diarization"
 
 
 def read_wav(audio: Path) -> np.ndarray:
@@ -58,7 +34,20 @@ def read_wav(audio: Path) -> np.ndarray:
     return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
 
 
-def parakeet(samples: np.ndarray) -> Iterator[tuple[float, str]]:
+def find_turns(samples: np.ndarray) -> list[Turn]:
+    import torch
+    from transformers import AutoModelForAudioFrameClassification, AutoProcessor
+
+    processor = AutoProcessor.from_pretrained(DIARIZER)
+    model = AutoModelForAudioFrameClassification.from_pretrained(DIARIZER)
+    inputs = processor(samples, sampling_rate=SAMPLE_RATE)
+    with torch.inference_mode():
+        logits = model(**inputs).logits
+    found = processor.extract_speaker_dict(logits, inputs.attention_mask)[0]
+    return [Turn(turn["Start"], turn["End"], turn["Speaker"]) for turn in found]
+
+
+def parakeet(samples: np.ndarray) -> Iterator[list[Word]]:
     # photon posts usage reports with the hostname to api.moondream.ai every
     # minute and has no switch for it; a dead address keeps them local
     os.environ["MOONDREAM_API_BASE_URL"] = "http://127.0.0.1:9"
@@ -66,12 +55,12 @@ def parakeet(samples: np.ndarray) -> Iterator[tuple[float, str]]:
     import moondream as md
 
     with md.photon(f"moondream/{PARAKEET}", device="cpu") as asr:
-        result = asr.transcribe(audio=samples, sample_rate=SAMPLE_RATE, timestamps="segment")
+        result = asr.transcribe(audio=samples, sample_rate=SAMPLE_RATE, timestamps="word")
     for seg in result["segments"]:
-        yield seg["start"], seg["text"]
+        yield [Word(word["start"], word["end"], f" {word['word']}") for word in seg["words"]]
 
 
-def whisper(samples: np.ndarray, model_name: str, language: str | None) -> Iterator[tuple[float, str]]:
+def whisper(samples: np.ndarray, model_name: str, language: str | None) -> Iterator[list[Word]]:
     from faster_whisper import BatchedInferencePipeline, WhisperModel
 
     model = WhisperModel(model_name, device="cpu", compute_type="int8", cpu_threads=os.cpu_count() or 4)
@@ -83,11 +72,12 @@ def whisper(samples: np.ndarray, model_name: str, language: str | None) -> Itera
         batch_size=4,
         beam_size=5,
         condition_on_previous_text=False,
+        word_timestamps=True,
     )
     if language is None:
         print(f"detected language: {info.language} ({info.language_probability:.0%})", flush=True)
     for seg in segments:
-        yield seg.start, seg.text
+        yield [Word(word.start, word.end, word.word) for word in seg.words]
 
 
 def transcribe(args: argparse.Namespace) -> None:
@@ -96,23 +86,33 @@ def transcribe(args: argparse.Namespace) -> None:
         audio = Path(scratch) / "audio.wav"
         extract_audio(args.source, audio, args.start, args.duration)
         samples = read_wav(audio)
+    if not samples.size:
+        sys.exit(f"{args.source} has no sound after second {args.start:g}")
 
+    turns = find_turns(samples)
     if args.model == PARAKEET:
-        phrases = parakeet(samples)
+        phrases = list(parakeet(samples))
     else:
-        phrases = whisper(samples, args.model, args.language)
+        phrases = list(whisper(samples, args.model, args.language))
+    lines = split_by_speaker(phrases, turns)
+    speakers = summarize(lines)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w") as out:
-        for start, text in phrases:
-            out.write(f"[{stamp(args.start + start)}] {text.strip()}\n")
-            out.flush()
+        for line in lines:
+            label = f"Speaker {line.speaker}: " if len(speakers) > 1 else ""
+            out.write(f"[{stamp(args.start + line.start)}] {label}{line.text}\n")
     print(f"{args.out} in {time.time() - started:.0f}s", flush=True)
+    if not lines:
+        print("no speech found", flush=True)
+    for speaker in speakers:
+        moments = ", ".join(stamp(args.start + moment) for moment in speaker.moments)
+        print(f"Speaker {speaker.number}: talks for {stamp(speaker.seconds)}, longest lines at {moments}", flush=True)
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="media.sh transcribe", description=__doc__)
-    parser.add_argument("source", type=Path, help="video or audio file")
+    parser.add_argument("source", type=input_file, help="video or audio file")
     parser.add_argument("out", type=Path, help="transcript file to write")
     parser.add_argument(
         "--model",

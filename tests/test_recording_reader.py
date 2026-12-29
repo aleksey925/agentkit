@@ -1,18 +1,30 @@
-import argparse
 import importlib.util
 import subprocess
 import sys
+import wave
+from array import array
 from pathlib import Path
+from types import ModuleType
+from typing import Any
 
 import pytest
 from repo_paths import REPO_ROOT
 
-SCRIPT = REPO_ROOT / "plugins/common/skills/recording-reader/scripts/media.py"
-SPEC = importlib.util.spec_from_file_location("media", SCRIPT)
-assert SPEC is not None and SPEC.loader is not None
-media = importlib.util.module_from_spec(SPEC)
-sys.modules["media"] = media
-SPEC.loader.exec_module(media)
+SCRIPTS = REPO_ROOT / "plugins/common/skills/recording-reader/scripts"
+SCRIPT = SCRIPTS / "media.py"
+
+
+def load(name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+media = load("media")
+speakers = load("speakers")
 
 COLORS = ("red", "blue", "green")
 SCENE_SECONDS = 20
@@ -31,57 +43,76 @@ def test_stamp(seconds: float, expected: str) -> None:
     assert result == expected
 
 
-def test_parse_region__inside_frame__returns_fractions() -> None:
+def test_pick_screens__new_screen__keeps_it_once_settled() -> None:
+    # arrange
+    grids = [grid(0)] * 30 + [grid(100)] + [grid(50)] * 30
+
     # act
-    region = media.parse_region("0.1,0.2,0.5,0.8")
+    result = media.pick_screens(grids, 3.0)
 
     # assert
-    assert region == (0.1, 0.2, 0.5, 0.8)
+    assert result == ([0, 31], [])
 
 
-@pytest.mark.parametrize(
-    "text",
-    ["0,0,1", "0.6,0,0.5,1", "0,0,0,1", "-0.1,0,0.5,0.5"],
-    ids=["three-parts", "past-right-edge", "zero-width", "negative-left"],
-)
-def test_parse_region__invalid__raises(text: str) -> None:
-    # act & assert
-    with pytest.raises(argparse.ArgumentTypeError):
-        media.parse_region(text)
+def test_pick_screens__camera_in_a_corner__ignores_it() -> None:
+    # arrange
+    camera = media.CELLS // 5
+    grids = [grid(0, camera, second % 2 * 100) for second in range(60)]
 
-
-def test_crop_filter() -> None:
     # act
-    result = media.crop_filter((0.1, 0.2, 0.5, 0.75))
+    result = media.pick_screens(grids, 3.0)
 
     # assert
-    assert result == "crop=w=iw*0.5:h=ih*0.75:x=iw*0.1:y=ih*0.2"
+    assert result == ([0], [])
 
 
-def test_difference() -> None:
+def test_pick_screens__change_below_the_limit__skips_it() -> None:
+    # arrange
+    grids = [grid(0)] * 30 + [grid(0, media.CELLS // 50, 100)] * 30
+
     # act
-    result = media.difference(bytes([0, 10, 255]), bytes([4, 0, 255]))
+    result = (media.pick_screens(grids, 3.0), media.pick_screens(grids, 1.0))
 
     # assert
-    assert result == 14 / 3
+    assert result == (([0], []), ([0, 30], []))
 
 
-@pytest.mark.parametrize(
-    "extra",
-    [[], ["--crop", "0.25,0.25,0.5,0.5", "--compare", "0,0,0.5,1"]],
-    ids=["whole-frame", "cropped"],
-)
-def test_key_frames__scene_changes__keeps_one_frame_per_scene(clip: Path, tmp_path: Path, extra: list[str]) -> None:
+def test_pick_screens__long_scroll__reports_the_stretch() -> None:
+    # arrange
+    grids = [grid(0)] * 30 + [grid(40), grid(80), grid(120)] + [grid(160)] * 30
+
+    # act
+    result = media.pick_screens(grids, 3.0)
+
+    # assert
+    assert result == ([0, 33], [(29, 32)])
+
+
+def test_key_frames__scene_changes__keeps_one_frame_per_scene(clip: Path, tmp_path: Path) -> None:
     # arrange
     out = tmp_path / "frames"
 
     # act
-    run_media("key-frames", str(clip), str(out), "--step", "5", *extra)
+    run_media("key-frames", str(clip), str(out))
 
     # assert
     assert sorted(path.name for path in out.iterdir()) == [
         f"{media.stamp(index * SCENE_SECONDS).replace(':', '-')}.webp" for index in range(len(COLORS))
     ]
+
+
+@pytest.mark.parametrize(("interval", "expected"), [(5, True), (100, False)], ids=["every-second", "sparse"])
+@pytest.mark.usefixtures("ffmpeg_ready")
+def test_key_packets_every_second(tmp_path: Path, interval: int, expected: bool) -> None:
+    # arrange
+    video = tmp_path / "video.mp4"
+    ffmpeg("-f", "lavfi", "-i", "color=red:s=320x180:d=20:r=5", "-c:v", "libx264", "-g", str(interval), str(video))
+
+    # act
+    result = media.key_packets_every_second(video)
+
+    # assert
+    assert result is expected
 
 
 def test_contact_sheet__more_tiles_than_a_sheet__splits_into_sheets(clip: Path, tmp_path: Path) -> None:
@@ -109,6 +140,157 @@ def test_key_frames__audio_only__exits_with_error(tmp_path: Path) -> None:
 
     # assert
     assert (result.returncode, result.stderr) == (1, f"{audio} has no video stream\n")
+
+
+def test_key_frames__frames_stored_only_on_change__times_are_right(clip: Path, tmp_path: Path) -> None:
+    # arrange
+    sparse = tmp_path / "sparse.mp4"
+    ffmpeg("-i", str(clip), "-vf", "mpdecimate=max=0", "-fps_mode", "vfr", "-c:v", "libx264", str(sparse))
+    out = tmp_path / "frames"
+
+    # act
+    run_media("key-frames", str(sparse), str(out))
+
+    # assert
+    assert sorted(path.name for path in out.iterdir()) == ["00-00-00.webp", "00-00-20.webp", "00-00-40.webp"]
+
+
+def test_contact_sheet__one_picture_with_long_sound__makes_a_sheet(ffmpeg_ready: None, tmp_path: Path) -> None:
+    # arrange
+    video = tmp_path / "still.mp4"
+    picture = ("-f", "lavfi", "-i", "color=red:s=320x180:d=1:r=1")
+    ffmpeg(*picture, "-f", "lavfi", "-i", "sine=440:d=24", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(video))
+
+    # act
+    result = run_media("contact-sheet", str(video), str(tmp_path))
+
+    # assert
+    assert result.stdout == f"{tmp_path / 'contact-sheet-1.webp'}: 00:00:00 - 00:00:23\n"
+
+
+def test_probe__cover_picture__is_not_a_video(ffmpeg_ready: None, tmp_path: Path) -> None:
+    # arrange
+    audio = tmp_path / "cover.mp3"
+    sources = ("-f", "lavfi", "-i", "sine=440:d=2", "-f", "lavfi", "-i", "color=red:s=64x64:d=1:r=1")
+    ffmpeg(*sources, "-map", "0", "-map", "1", "-frames:v", "1", "-c:v", "png", str(audio))
+
+    # act
+    result = media.probe(audio)
+
+    # assert
+    assert (result.has_video, result.audio_tracks) == (False, 1)
+
+
+def test_extract_audio__sounds_on_two_tracks_with_a_late_start__keeps_both_in_place(
+    ffmpeg_ready: None, tmp_path: Path
+) -> None:
+    # arrange
+    source = tmp_path / "tracks.mkv"
+    early = ("-f", "lavfi", "-i", "sine=440:d=1")
+    late = ("-itsoffset", "5", "-f", "lavfi", "-i", "sine=880:d=1")
+    ffmpeg(*early, *late, "-map", "0", "-map", "1", str(source))
+    whole, part = tmp_path / "whole.wav", tmp_path / "part.wav"
+
+    # act
+    media.extract_audio(source, whole, 0, None)
+    media.extract_audio(source, part, 3, 2.5)
+
+    # assert
+    assert (loud_seconds(whole), loud_seconds(part)) == ([0, 5], [2])
+
+
+def test_extract_audio__no_sound__exits_with_error(clip: Path, tmp_path: Path) -> None:
+    # act & assert
+    with pytest.raises(SystemExit, match="has no audio stream"):
+        media.extract_audio(clip, tmp_path / "audio.wav", 0, None)
+
+
+def loud_seconds(audio: Path) -> list[int]:
+    with wave.open(str(audio)) as handle:
+        rate = handle.getframerate()
+        samples = array("h", handle.readframes(handle.getnframes()))
+    return [first // rate for first in range(0, len(samples), rate) if max(samples[first : first + rate // 4]) > 500]
+
+
+def test_split_by_speaker__voice_changes_inside_a_phrase__cuts_the_line() -> None:
+    # arrange
+    phrases = [spoken(0, "are you ready yes I am"), spoken(6, "good")]
+    turns = [speakers.Turn(0, 3, 5), speakers.Turn(3, 6, 2), speakers.Turn(6, 7, 5)]
+
+    # act
+    result = speakers.split_by_speaker(phrases, turns)
+
+    # assert
+    assert result == [
+        speakers.Line(0, 3, 1, "are you ready"),
+        speakers.Line(3, 6, 2, "yes I am"),
+        speakers.Line(6, 7, 1, "good"),
+    ]
+
+
+def test_split_by_speaker__short_overlap__keeps_the_line_whole() -> None:
+    # arrange
+    phrases = [spoken(0, "one two three four")]
+    turns = [speakers.Turn(0, 2.2, 0), speakers.Turn(2.2, 2.3, 1), speakers.Turn(2.3, 4, 0)]
+
+    # act
+    result = speakers.split_by_speaker(phrases, turns)
+
+    # assert
+    assert result == [speakers.Line(0, 4, 1, "one two three four")]
+
+
+def test_split_by_speaker__last_word_stretched_over_a_reply__stays_with_its_voice() -> None:
+    # arrange
+    phrases = [[speakers.Word(0, 1, " an"), speakers.Word(1, 4, " eagle")], spoken(4, "right")]
+    turns = [speakers.Turn(0, 1.5, 0), speakers.Turn(1.8, 5, 1)]
+
+    # act
+    result = speakers.split_by_speaker(phrases, turns)
+
+    # assert
+    assert result == [speakers.Line(0, 4, 1, "an eagle"), speakers.Line(4, 5, 2, "right")]
+
+
+def test_split_by_speaker__no_voices_found__uses_one_speaker() -> None:
+    # act
+    result = speakers.split_by_speaker([spoken(0, "hello there")], [])
+
+    # assert
+    assert result == [speakers.Line(0, 2, 1, "hello there")]
+
+
+def test_split_by_speaker__no_words__returns_nothing() -> None:
+    # act
+    result = speakers.split_by_speaker([], [speakers.Turn(0, 1, 0)])
+
+    # assert
+    assert result == []
+
+
+def test_summarize__many_lines__points_at_the_longest() -> None:
+    # arrange
+    lines = [
+        speakers.Line(0, 10, 1, "a"),
+        speakers.Line(10, 12, 2, "b"),
+        speakers.Line(12, 13, 1, "c"),
+        speakers.Line(20, 24, 1, "d"),
+        speakers.Line(30, 36, 1, "e"),
+    ]
+
+    # act
+    result = speakers.summarize(lines)
+
+    # assert
+    assert result == [speakers.Speaker(1, 21, [5, 22, 33]), speakers.Speaker(2, 2, [11])]
+
+
+def spoken(start: int, text: str) -> list[Any]:
+    return [speakers.Word(second, second + 1, f" {word}") for second, word in enumerate(text.split(), start)]
+
+
+def grid(level: int, patch: int = 0, patch_level: int = 0) -> bytes:
+    return bytes([patch_level] * patch + [level] * (media.CELLS - patch))
 
 
 def ffmpeg(*args: str) -> None:
