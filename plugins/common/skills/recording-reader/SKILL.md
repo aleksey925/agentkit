@@ -51,10 +51,10 @@ folder:
 
 The cache is shared by every project and every skill that uses this one, so a
 model downloads once. `parakeet-ultra` is about 1.2 GB, `large-v3-turbo` about
-1.6 GB, `large-v3` about 3 GB, the speaker model about 0.4 GB. Never delete the
-cache and never install these packages anywhere else. On a machine that is
-rebuilt often, such as a container, set `RECORDING_READER_CACHE` to a folder
-that survives the rebuild.
+1.6 GB, `large-v3` about 3 GB, the speaker model about 0.4 GB, a `tinyasr` pack
+about 35 MB. Never delete the cache and never install these packages anywhere
+else. On a machine that is rebuilt often, such as a container, set
+`RECORDING_READER_CACHE` to a folder that survives the rebuild.
 
 The first `transcribe` builds the venv and downloads the model, which takes a
 few minutes. A warning about `HF_TOKEN` during the download is harmless.
@@ -70,7 +70,7 @@ video stream with `attached_pic=1` is only the cover of an audio file.
 ## Order of work
 
 1. Start `transcribe` in the background. It is the slowest step: an hour of
-   speech takes about five minutes with the default model, and more with
+   speech takes about seven minutes with the default model, and more with
    `large-v3-turbo`.
 2. While it runs, make the contact sheets and read every one of them.
 3. Make the key frames and open the ones the contact sheets point at.
@@ -97,19 +97,51 @@ were:
 
     Speaker 2: talks for 00:01:38, longest lines at 00:04:42, 00:04:59, 00:13:19
 
-The default model is `parakeet-ultra`. It knows 25 European languages: English,
-Russian, Ukrainian, German, French, Spanish, Italian, Portuguese, Dutch,
-Polish, Czech, Slovak, Slovene, Croatian, Bulgarian, Romanian, Hungarian,
-Greek, Swedish, Danish, Finnish, Estonian, Latvian, Lithuanian and Maltese. It
-finds the language of each phrase itself, so mixed speech comes out with each
-language in its own alphabet, and it takes no `--language`.
+Pick the model by the language of the speech:
 
-For any other language, use a Whisper model and pass the language:
-`--model large-v3-turbo --language ja`. Without `--language` Whisper guesses
-from the first 30 seconds, and a silent or musical start leads to a wrong
-guess.
+| Speech                                               | Options                                    |
+| ---------------------------------------------------- | ------------------------------------------ |
+| a European language, or several mixed; when in doubt | none, `parakeet-ultra`                     |
+| one language that `parakeet-ultra` does not know     | `--model tinyasr --language ja`            |
+| a language `tinyasr` lacks                           | `--model large-v3-turbo --language <code>` |
 
-When you do not know the language, first run a minute with speech in it, with
+`parakeet-ultra` knows English, Russian, Ukrainian, German, French, Spanish,
+Italian, Portuguese, Dutch, Polish, Czech, Slovak, Slovene, Croatian,
+Bulgarian, Romanian, Hungarian, Greek, Swedish, Danish, Finnish, Estonian,
+Latvian, Lithuanian and Maltese. It finds the language itself and takes no
+`--language`. On a whole recording it drops sentences where the language
+changes, so the script hears each remark once more on its own and takes the
+second try where it is clearly better. Short replies of one to three words can
+still be missing. In mixed speech each language comes out mostly in its own
+alphabet.
+
+`tinyasr` knows over 70 languages, among them Turkish, Arabic, Hebrew, Persian,
+Hindi, Japanese, Chinese, Korean and Vietnamese; a wrong code prints the whole
+list.
+
+**Be careful with `tinyasr` in mixed speech.** It takes one language, and what
+happens to the others depends on the model file. Languages that share a file
+partly come through: with `--language ru`, English terms are written in
+English, but whole English sentences get lost. The rest, such as Greek next to
+Russian, is left out or turned into nonsense. There is no warning in either
+case. Many recordings are mixed even when they do not look so: people who speak
+Russian at work put English terms, product names and whole phrases into it. So:
+
+- never take it for the main transcript of a work meeting, a call or dictation
+  in a language `parakeet-ultra` knows, even if it seems to be one language;
+- take it as the main model only when `parakeet-ultra` does not know the
+  language. Then expect foreign terms and names to be wrong or missing, check
+  them against the frames, and say so in the result;
+- in all other cases it is only a second transcript to compare with.
+
+For Greek, and for a language lesson or another mixed recording, make a second
+transcript of the language that came out badly:
+`--model tinyasr --language el`. It gives clean phrases to check the first
+transcript against, but skips many, so it does not replace it.
+
+Without `--language` Whisper guesses the language from the first 30 seconds,
+and a silent start gives a wrong guess. When you do not know the language,
+first run a minute with speech in it, with
 `--model large-v3-turbo --start <s> --duration 60`: it prints
 `detected language`.
 
@@ -224,21 +256,25 @@ it can begin a few seconds early. Drop `-c copy` when the cut must be exact.
 1.  **Words of a second language are a guess.** With `parakeet-ultra` they
     mostly come out in their own alphabet, but with spelling mistakes, and a
     short phrase can land in a related language (Ukrainian or Latin letters
-    instead of Greek). Do not trust their spelling; check them against a frame.
+    instead of Greek). Slow, unclear speech can even turn into an English
+    sentence that nobody said. Do not trust their spelling; check them against
+    a frame.
 2.  **Whisper loses and invents text.** `large-v3-turbo` skips a few seconds
     where someone reads a fast list, and sometimes repeats one phrase for
     minutes. A forced `--language` the speech is not mostly in makes it
     translate the speech or invent subtitle boilerplate
-    (`Υπότιτλοι AUTHORWAVE`). Use Whisper only for the languages Parakeet does
-    not know. To check a doubtful stretch, redo only that stretch with the full
-    model: `--model large-v3 --language <code> --start <s> --duration <s>`.
+    (`Υπότιτλοι AUTHORWAVE`). Use Whisper only when the other two models do not
+    know the language. To check a doubtful stretch, redo only that stretch with
+    the full model:
+    `--model large-v3 --language <code> --start <s> --duration <s>`.
 3.  **Memory.** `parakeet-ultra` peaks at about 5.7 GB, whatever the length.
-    The speaker model takes 1.6 GB on 17 minutes and 4.8 GB on an hour and a
-    half, so split a recording of several hours with `--start` and
-    `--duration`. The numbers start anew in each part. `large-v3-turbo` peaks
-    at about 2.8 GB on an hour of speech. `large-v3` peaks at about 5.6 GB and
-    gets killed on anything longer than a few minutes on an 8 GB machine, which
-    is why the step above cuts a stretch first.
+    `tinyasr` needs about 0.5 GB, but the speaker model runs with every model
+    and takes 1.6 GB on 17 minutes and 4.8 GB on an hour and a half, so split a
+    recording of several hours with `--start` and `--duration`. The numbers
+    start anew in each part. `large-v3-turbo` peaks at about 2.8 GB on an hour
+    of speech. `large-v3` peaks at about 5.6 GB and gets killed on anything
+    longer than a few minutes on an 8 GB machine, which is why the step above
+    cuts a stretch first.
 4.  **Speaker labels are a good guess.** In three test meetings of four people
     1 to 6 words in a hundred got the wrong speaker. The mistakes sit where
     people interrupt each other, on short replies such as "yes", and between

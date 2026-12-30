@@ -3,6 +3,8 @@ import subprocess
 import sys
 import wave
 from array import array
+from contextlib import nullcontext
+from io import BytesIO
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -25,6 +27,9 @@ def load(name: str) -> ModuleType:
 
 media = load("media")
 speakers = load("speakers")
+repair = load("repair")
+greek = load("greek")
+tinyasr = load("tinyasr")
 
 COLORS = ("red", "blue", "green")
 SCENE_SECONDS = 20
@@ -268,6 +273,65 @@ def test_split_by_speaker__no_words__returns_nothing() -> None:
     assert result == []
 
 
+def test_remarks__pauses_and_overlaps__joins_and_trims() -> None:
+    # arrange
+    turns = [
+        speakers.Turn(0, 2, 0),
+        speakers.Turn(2.5, 4, 0),
+        speakers.Turn(3, 3.5, 1),
+        speakers.Turn(3.8, 6, 1),
+        speakers.Turn(8, 9, 1),
+        speakers.Turn(9.5, 34, 1),
+    ]
+
+    # act
+    result = repair.remarks(turns)
+
+    # assert
+    assert result == [
+        speakers.Turn(0, 4, 0),
+        speakers.Turn(4, 6, 1),
+        speakers.Turn(8, 9, 1),
+        speakers.Turn(9.5, 34, 1),
+    ]
+
+
+def test_windows__neighbours_and_short_remarks__share_pauses_and_skip() -> None:
+    # arrange
+    turns = [speakers.Turn(3, 5, 0), speakers.Turn(5.25, 7, 1), speakers.Turn(10, 10.5, 0), speakers.Turn(11, 20, 1)]
+
+    # act
+    result = repair.windows(turns, 20)
+
+    # assert
+    assert result == [
+        (pytest.approx(2.8), pytest.approx(5.125)),
+        (pytest.approx(5.125), pytest.approx(7.2)),
+        (pytest.approx(10.8), 20),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("first", "again", "expected"),
+    [
+        ("", "she did not call me back", "да she did not call me back так"),
+        ("му фенете то фито пано", "μου φαίνεται το φυτό πάνω από", "да μου φαίνεται το φυτό πάνω από так"),
+        ("ага", "yeah", "да ага так"),
+        ("мы говорим про день", "мы говорим про лень", "да мы говорим про день так"),
+    ],
+    ids=["lost_sentence", "wrong_alphabet", "short_reply", "no_gain"],
+)
+def test_repair(first: str, again: str, expected: str) -> None:
+    # arrange
+    phrases = [[*words_at(0, "да"), *words_at(10, first), *words_at(20, "так")]]
+
+    # act
+    result = repair.repair(phrases, (9, 19), words_at(10, again))
+
+    # assert
+    assert "".join(word.text for phrase in result for word in phrase).strip() == expected
+
+
 def test_summarize__many_lines__points_at_the_longest() -> None:
     # arrange
     lines = [
@@ -283,6 +347,68 @@ def test_summarize__many_lines__points_at_the_longest() -> None:
 
     # assert
     assert result == [speakers.Speaker(1, 21, [5, 22, 33]), speakers.Speaker(2, 2, [11])]
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [("της", "της"), ("σας?", "σας?"), ("προςσταμαι", "προσταμαι"), ("ещς", "ещ"), ("ς", "")],
+    ids=["ends-a-word", "before-punctuation", "inside-a-word", "not-greek", "alone"],
+)
+def test_keep_final_sigma(word: str, expected: str) -> None:
+    # act
+    result = greek.keep_final_sigma(word)
+
+    # assert
+    assert result == expected
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [("ru", "en-ru-uk"), ("en", "en-ru-uk"), ("fa", "fa"), ("EL", "el"), ("el-GR", None), ("xx", None)],
+)
+def test_pack_of(language: str, expected: str | None) -> None:
+    # act
+    result = tinyasr.pack_of(language)
+
+    # assert
+    assert result == expected
+
+
+@pytest.mark.parametrize("sent", [b"whole file", b"whole"], ids=["whole", "broken-off"])
+def test_fetch__keeps_only_whole_files(sent: bytes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # arrange
+    response = BytesIO(sent)
+    response.headers = {"Content-Length": str(len(b"whole file"))}
+    monkeypatch.setattr(tinyasr.urllib.request, "urlopen", lambda url, timeout: response)
+    whole = sent == b"whole file"
+
+    # act
+    with nullcontext() if whole else pytest.raises(SystemExit):
+        tinyasr.fetch("web/model.wasm", tmp_path)
+
+    # assert
+    assert [path.read_bytes() for path in tmp_path.rglob("model.wasm")] == ([sent] if whole else [])
+
+
+def test_phrases__sentence_end_and_pause__cut_the_words() -> None:
+    # arrange
+    words = [
+        {"text": "Ναι.", "start": 0, "end": 1},
+        {"text": "Από", "start": 1, "end": 2},
+        {"text": "πού", "start": 2.5, "end": 3},
+        {"text": "日", "start": 5, "end": 6},
+        {"text": "本", "start": 6, "end": 7, "join": True},
+    ]
+
+    # act
+    result = tinyasr.phrases(words)
+
+    # assert
+    assert result == [
+        [speakers.Word(0, 1, " Ναι.")],
+        [speakers.Word(1, 2, " Από"), speakers.Word(2.5, 3, " πού")],
+        [speakers.Word(5, 6, " 日"), speakers.Word(6, 7, "本")],
+    ]
 
 
 def spoken(start: int, text: str) -> list[Any]:
@@ -329,3 +455,7 @@ def clip_fixture(ffmpeg_ready: None, tmp_path_factory: pytest.TempPathFactory) -
         str(clip),
     )
     return clip
+
+
+def words_at(start: float, text: str) -> list[speakers.Word]:
+    return [speakers.Word(start + i, start + i + 0.5, f" {word}") for i, word in enumerate(text.split())]

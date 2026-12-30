@@ -17,10 +17,14 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
+import tinyasr
+from greek import keep_final_sigma, show_unknown_as_sigma
 from media import SAMPLE_RATE, extract_audio, input_file, stamp
+from repair import repair, windows
 from speakers import Turn, Word, split_by_speaker, summarize
 
 PARAKEET = "parakeet-ultra"
+TINYASR = "tinyasr"
 DIARIZER = "nvidia/Nemotron-3-Diarization"
 
 
@@ -47,17 +51,34 @@ def find_turns(samples: np.ndarray) -> list[Turn]:
     return [Turn(turn["Start"], turn["End"], turn["Speaker"]) for turn in found]
 
 
-def parakeet(samples: np.ndarray) -> Iterator[list[Word]]:
+def parakeet(samples: np.ndarray, turns: list[Turn]) -> list[list[Word]]:
     # photon posts usage reports with the hostname to api.moondream.ai every
     # minute and has no switch for it; a dead address keeps them local
     os.environ["MOONDREAM_API_BASE_URL"] = "http://127.0.0.1:9"
     logging.getLogger("kestrel").setLevel(logging.ERROR)
     import moondream as md
 
+    show_unknown_as_sigma()
     with md.photon(f"moondream/{PARAKEET}", device="cpu") as asr:
-        result = asr.transcribe(audio=samples, sample_rate=SAMPLE_RATE, timestamps="word")
-    for seg in result["segments"]:
-        yield [Word(word["start"], word["end"], f" {word['word']}") for word in seg["words"]]
+
+        def hear(start: float, end: float) -> list[list[Word]]:
+            piece = samples[int(start * SAMPLE_RATE) : int(end * SAMPLE_RATE)]
+            result = asr.transcribe(audio=piece, sample_rate=SAMPLE_RATE, timestamps="word")
+            phrases = [
+                [
+                    Word(start + word["start"], start + word["end"], f" {text}")
+                    for word in seg.get("words", [])
+                    if (text := keep_final_sigma(word["word"]).strip())
+                ]
+                for seg in result["segments"]
+            ]
+            return [phrase for phrase in phrases if phrase]
+
+        seconds = len(samples) / SAMPLE_RATE
+        phrases = hear(0, seconds)
+        for window in windows(turns, seconds):
+            phrases = repair(phrases, window, [word for phrase in hear(*window) for word in phrase])
+    return phrases
 
 
 def whisper(samples: np.ndarray, model_name: str, language: str | None) -> Iterator[list[Word]]:
@@ -91,7 +112,9 @@ def transcribe(args: argparse.Namespace) -> None:
 
     turns = find_turns(samples)
     if args.model == PARAKEET:
-        phrases = list(parakeet(samples))
+        phrases = parakeet(samples, turns)
+    elif args.model == TINYASR:
+        phrases = list(tinyasr.recognize(samples, args.language, Path(os.environ["HF_HOME"])))
     else:
         phrases = list(whisper(samples, args.model, args.language))
     lines = split_by_speaker(phrases, turns)
@@ -117,9 +140,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--model",
         default=PARAKEET,
-        help=f"{PARAKEET} for 25 European languages, or a whisper model: large-v3-turbo, large-v3",
+        help=f"{PARAKEET} for 25 European languages, {TINYASR} for over 70 languages one at a time, or a whisper model: large-v3-turbo, large-v3",
     )
-    parser.add_argument("--language", help="whisper only: ISO code such as en or ru; detected when omitted")
+    parser.add_argument(
+        "--language", help="ISO code such as el or ja; needed for tinyasr, detected by whisper when omitted"
+    )
     parser.add_argument("--start", type=float, default=0.0, help="second to start from")
     parser.add_argument("--duration", type=float, help="seconds to transcribe")
     return parser
@@ -129,7 +154,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.model == PARAKEET and args.language:
-        parser.error(f"{PARAKEET} detects the language itself; --language needs a whisper model")
+        parser.error(f"{PARAKEET} detects the language itself; --language needs {TINYASR} or a whisper model")
+    if args.model == TINYASR and not args.language:
+        parser.error(f"{TINYASR} needs --language")
+    if args.model == TINYASR and tinyasr.pack_of(args.language) is None:
+        parser.error(f"{TINYASR} has no language {args.language}; it has {' '.join(tinyasr.languages())}")
     return args
 
 
