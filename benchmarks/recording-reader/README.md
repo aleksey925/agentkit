@@ -4,14 +4,14 @@ A small set of recordings with the right text next to each. Use it to check a
 new speech model or a change in the skill before it goes in.
 
     cd benchmarks/recording-reader
-    python bench.py --label before
-    python bench.py --label new --model <model> --sets el-read,el-dialogue
+    python bench.py --label before --sets ru-read,en-read,en-meeting
+    python bench.py --label new --model <model> --sets en-read,en-meeting
     python bench.py --compare before new
 
 `bench.py` runs the real skill from start to finish, so a new model has to be
 wired into `scripts/transcribe.py` first. Set `RECORDING_READER_CACHE` to use
-models that are already downloaded. All sets take about 15 minutes with the
-default model.
+models that are already downloaded. Name only sets in languages the model
+knows. The 12 sets that `parakeet-ultra` knows take it about 15 minutes.
 
 `sets.json` says what each set is and where it came from. The recordings
 themselves are in `data/`, which is not in git: some are private, and all

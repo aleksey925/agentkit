@@ -35,10 +35,13 @@ all models, from `benchmarks/recording-reader` in the repository:
 | Hebrew, read              | -              | -      | 25.6    | 55.2           |
 | Hindi, read               | -              | -      | 14.2    | 58.6           |
 
+English in wide stereo is made from the same clips as English read, so the gap
+between the two rows shows how much a small change in the sound moves a result.
 A dash: the model does not know the language. Empty: not measured.
 
 - Not the main model: it has no Russian (100% wrong) and fails on mixed speech
-  (Russian+English 60, Russian+Greek 49).
+  (Russian+English 60, Russian+Greek 49). These three come from a direct try of
+  the model; the skill and the benchmark refuse such runs.
 - Taken for the second transcript of Greek. On 15 minutes of a real Greek
   lesson it caught most of the student's Greek, TinyASR skipped more than half.
   This was judged by reading, there is no reference text.
@@ -51,6 +54,9 @@ A dash: the model does not know the language. Empty: not measured.
 - It needs `dtype=torch.float32`: the weights are stored as bfloat16, the sound
   comes as float32, and the mix stops with an error on a CPU.
 - The bigger `cohere-transcribe-2.0` (4.3 GB) was not tried.
+
+The entries below were measured before this benchmark was put together, on
+other clips of the same kinds. Compare numbers only inside one entry.
 
 ## 2026-12-30: ideas from macparakeet
 

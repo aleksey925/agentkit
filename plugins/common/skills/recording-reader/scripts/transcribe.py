@@ -49,7 +49,7 @@ def to_mono(channels: np.ndarray) -> np.ndarray:
     sum of the two smears the speech.
     """
     steps = len(channels) // LOUDNESS_STEP
-    blocks = channels[: steps * LOUDNESS_STEP].reshape(steps, LOUDNESS_STEP, -1)
+    blocks = channels[: steps * LOUDNESS_STEP].reshape(steps, LOUDNESS_STEP, channels.shape[1])
     loudness = np.sqrt((blocks**2).mean(axis=1)).T.tolist()
     if len(loudness) == 2 and same_sound(*loudness):
         return channels[:, 0].copy()
@@ -164,7 +164,9 @@ def build_parser(prog: str, out_help: str, description: str | None) -> argparse.
         help=f"{PARAKEET} for 25 European languages; one language at a time: {COHERE} for 14, {TINYASR} for over 70; or a whisper model: large-v3-turbo, large-v3",
     )
     parser.add_argument(
-        "--language", help="ISO code such as el or ja; needed for cohere and tinyasr, detected by whisper when omitted"
+        "--language",
+        type=str.lower,
+        help="ISO code such as el or ja; needed for cohere and tinyasr, detected by whisper when omitted",
     )
     parser.add_argument("--start", type=float, default=0.0, help="second to start from")
     parser.add_argument("--duration", type=float, help="seconds to transcribe")

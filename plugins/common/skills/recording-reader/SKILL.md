@@ -5,10 +5,9 @@ description: >-
   of the speech that tells the speakers apart (runs locally), contact sheets,
   key frames, single frames and slices. Use whenever the user gives a recording
   (mp4, mov, mkv, webm, mp3, m4a, wav and so on) and wants to know what is in
-  it, or when another skill needs a transcript or frames from one. Not for a
-  short screen recording of a bug or an animation in an app when the question
-  is how something moves, flickers or lags: that needs every frame, from plain
-  ffmpeg.
+  it, or when another skill needs a transcript or frames from one. Not when the
+  only question is how something on the screen moves, flickers or lags: that
+  needs every frame, from plain ffmpeg.
 ---
 
 # Working with a video or audio file
@@ -149,6 +148,8 @@ product names and whole phrases into it. So:
 - take one as the main model only when `parakeet-ultra` does not know the
   language. Then expect foreign terms and names to be wrong or missing, check
   them against the frames, and say so in the result;
+- take `cohere` as the main model for Greek when you are sure that nothing but
+  Greek is spoken;
 - in all other cases it is only a second transcript to compare with.
 
 `parakeet-ultra` is weak in Greek. For Greek, and for a language lesson or
