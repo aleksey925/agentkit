@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
+from statistics import StatisticsError, correlation
 
 WEBP = ["-c:v", "libwebp", "-quality", "80"]
 GRID_WIDTH, GRID_HEIGHT = 96, 60
@@ -27,6 +28,8 @@ SCROLL_SECONDS = 3
 SHEET_TILES = 24
 MAX_TILE_STEP = 60.0
 SAMPLE_RATE = 16000
+FRAME_WIDTH = 2000
+SAME_LOUDNESS = 0.95
 # a recorder may store a frame only when the screen changes, so hold each one
 # until the next: a plain seek would return the frame that comes after
 HOLD_FRAMES = "tpad=stop=-1:stop_mode=clone"
@@ -37,7 +40,7 @@ WORKERS = 4
 class Probe:
     duration: float
     has_video: bool
-    audio_tracks: int
+    audio_channels: list[int]
 
 
 def probe(path: Path) -> Probe:
@@ -47,7 +50,7 @@ def probe(path: Path) -> Probe:
             "-v",
             "error",
             "-show_entries",
-            "stream=codec_type:stream_disposition=attached_pic",
+            "stream=codec_type,channels:stream_disposition=attached_pic",
             "-show_entries",
             "format=duration",
             "-of",
@@ -64,12 +67,14 @@ def probe(path: Path) -> Probe:
     has_video = any(
         stream.get("codec_type") == "video" and not stream["disposition"]["attached_pic"] for stream in streams
     )
-    audio_tracks = sum(stream.get("codec_type") == "audio" for stream in streams)
-    return Probe(float(data["format"]["duration"]), has_video, audio_tracks)
+    channels = [stream["channels"] for stream in streams if stream.get("codec_type") == "audio"]
+    return Probe(float(data["format"]["duration"]), has_video, channels)
 
 
 def extract_audio(source: Path, dest: Path, start: float, duration: float | None) -> None:
-    tracks = probe(source).audio_tracks
+    """The sound at 16 kHz: a single stereo track keeps its two channels, everything else is mixed into one."""
+    channels = probe(source).audio_channels
+    tracks = len(channels)
     if not tracks:
         sys.exit(f"{source} has no audio stream")
     # silence goes into the holes and before a late start, or every later time would shift
@@ -90,7 +95,7 @@ def extract_audio(source: Path, dest: Path, start: float, duration: float | None
             "-map",
             "[out]",
             "-ac",
-            "1",
+            "2" if channels == [2] else "1",
             "-ar",
             str(SAMPLE_RATE),
             "-c:a",
@@ -102,10 +107,30 @@ def extract_audio(source: Path, dest: Path, start: float, duration: float | None
     )
 
 
+def same_sound(left: list[float], right: list[float]) -> bool:
+    """Whether two channels get loud and quiet together, so they are copies and not two microphones."""
+    try:
+        return correlation(left, right) > SAME_LOUDNESS
+    except StatisticsError:
+        return False
+
+
 def stamp(seconds: float) -> str:
     hours, rest = divmod(int(seconds), 3600)
     minutes, secs = divmod(rest, 60)
     return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+
+
+def seconds_of(value: str) -> float:
+    """Seconds from "950", "15:50" or "00:15:50"."""
+    seconds = 0.0
+    for part in value.split(":"):
+        seconds = seconds * 60 + float(part)
+    return seconds
+
+
+def at_most(width: int) -> str:
+    return f"scale='min({width},iw)':-2"
 
 
 def grab(video: Path, second: float, dest: Path, vfilter: str) -> None:
@@ -285,7 +310,7 @@ def key_frames(args: argparse.Namespace) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
 
     seconds, scrolled = pick_screens(scan(args.video, info.duration), args.min_change)
-    vfilter = f"scale='min({args.width},iw)':-2"
+    vfilter = at_most(args.width)
 
     def save(second: int) -> None:
         # fps rounds to the nearest second, so a grid shows the screen as it was half a second later
@@ -296,6 +321,17 @@ def key_frames(args: argparse.Namespace) -> None:
     print(f"{len(seconds)} key frames in {args.out}", flush=True)
     for first, last in scrolled:
         print(f"scrolled through without a stop: {stamp(first)} - {stamp(last)}", flush=True)
+
+
+def single_frames(args: argparse.Namespace) -> None:
+    if not probe(args.video).has_video:
+        sys.exit(f"{args.video} has no video stream")
+    args.out.mkdir(parents=True, exist_ok=True)
+    crop = f"crop={args.crop}," if args.crop else ""
+    for second in args.at:
+        frame = args.out / f"{stamp(second).replace(':', '-')}.webp"
+        grab(args.video, second, frame, crop + at_most(args.width))
+        print(frame, flush=True)
 
 
 def input_file(value: str) -> Path:
@@ -324,13 +360,21 @@ def build_parser() -> argparse.ArgumentParser:
     frames.add_argument(
         "--min-change", type=float, default=3.0, help="percent of the screen that must change to make a new one"
     )
-    frames.add_argument("--width", type=int, default=2000, help="max width of a saved frame")
+    frames.add_argument("--width", type=int, default=FRAME_WIDTH, help="max width of a saved frame")
     frames.set_defaults(handler=key_frames)
+
+    single = commands.add_parser("frame", help="the screen at the given times")
+    single.add_argument("video", type=input_file)
+    single.add_argument("out", type=Path, help="folder for HH-MM-SS.webp")
+    single.add_argument("at", type=seconds_of, nargs="+", help="950, 15:50 or 00:15:50")
+    single.add_argument("--crop", help="width:height:left:top in pixels of the video")
+    single.add_argument("--width", type=int, default=FRAME_WIDTH, help="max width of a saved frame")
+    single.set_defaults(handler=single_frames)
     return parser
 
 
-def main() -> None:
-    args = build_parser().parse_args()
+def main(argv: list[str] | None = None) -> None:
+    args = build_parser().parse_args(argv)
     args.handler(args)
 
 

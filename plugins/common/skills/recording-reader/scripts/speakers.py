@@ -101,11 +101,11 @@ def split_by_speaker(phrases: list[list[Word]], turns: list[Turn]) -> list[Line]
     return lines
 
 
-def summarize(lines: list[Line]) -> list[Speaker]:
+def summarize(lines: list[Line], offset: float = 0.0) -> list[Speaker]:
     """How long each speaker talked, and the middles of their longest lines."""
     result: list[Speaker] = []
     for number in sorted({line.speaker for line in lines}):
         own = sorted((line for line in lines if line.speaker == number), key=lambda line: line.start - line.end)
-        moments = sorted((line.start + line.end) / 2 for line in own[:MOMENTS])
+        moments = sorted(offset + (line.start + line.end) / 2 for line in own[:MOMENTS])
         result.append(Speaker(number, sum(line.end - line.start for line in own), moments))
     return result

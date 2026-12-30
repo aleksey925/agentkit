@@ -9,9 +9,9 @@ python_version=3.12
 export HF_HOME=$cache/models
 export UV_PYTHON_INSTALL_DIR=$cache/python
 
-usage="usage: media.sh transcribe|contact-sheet|key-frames <args>, or --help after a command"
+usage="usage: media.sh read|transcribe|contact-sheet|key-frames|frame <args>, or --help after a command"
 case ${1:-} in
-    transcribe | contact-sheet | key-frames) ;;
+    read | transcribe | contact-sheet | key-frames | frame) ;;
     -h | --help)
         echo "$usage"
         exit
@@ -56,8 +56,11 @@ encoders=$(ffmpeg -hide_banner -encoders 2>/dev/null) || missing "ffmpeg is not 
 
 if [ "$1" != transcribe ]; then
     [[ $encoders == *libwebp* ]] || missing "this ffmpeg has no libwebp encoder"
+fi
+if [ "$1" != transcribe ] && [ "$1" != read ]; then
     exec uv run --quiet --no-project --python "$python_version" "$here/media.py" "$@"
 fi
+script=$1.py
 shift
 
 # a rebuilt machine can keep the venv folder but lose its interpreter, so
@@ -72,4 +75,4 @@ if ! "$venv/bin/python" -c "import faster_whisper, moondream, transformers, wasm
         kestrel==0.9.1 wasmtime==51.0.0
 fi
 
-exec "$venv/bin/python" "$here/transcribe.py" "$@"
+exec "$venv/bin/python" "$here/$script" "$@"

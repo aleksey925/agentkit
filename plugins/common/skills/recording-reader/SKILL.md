@@ -59,27 +59,34 @@ else. On a machine that is rebuilt often, such as a container, set
 The first `transcribe` builds the venv and downloads the model, which takes a
 few minutes. A warning about `HF_TOKEN` during the download is harmless.
 
-## Look at the file first
-
-    ffprobe -v error -show_entries format=duration:stream=codec_type,width,height:stream_disposition=attached_pic \
-        -of compact <file>
-
-It tells you how long the recording is and whether it has a picture at all. A
-video stream with `attached_pic=1` is only the cover of an audio file.
-
 ## Order of work
 
-1. Start `transcribe` in the background. It is the slowest step: an hour of
-   speech takes about seven minutes with the default model, and more with
-   `large-v3-turbo`.
-2. While it runs, make the contact sheets and read every one of them.
-3. Make the key frames and open the ones the contact sheets point at.
-4. Read the transcript end to end, with the frames in mind. Names and terms
+1. Run `read` in the background. It makes everything at once, and an hour of a
+   call takes about eight minutes:
+
+       "SKILL_DIR/scripts/media.sh" read <file> <out-dir> \
+           [--model tinyasr --language ja]
+
+   | In `<out-dir>`         | What it is                                         |
+   | ---------------------- | -------------------------------------------------- |
+   | `contact-sheet-N.webp` | the map of the recording, ready first              |
+   | `frames/`              | every screen that appeared and stopped moving      |
+   | `transcript.txt`       | what was said, with the speakers told apart        |
+   | `speakers/`            | up to three frames of each speaker while they talk |
+
+   For a sound file, or a video that is only a cover, it makes the transcript
+   alone. With one voice there is no `speakers/`.
+
+2. While it runs, read every contact sheet, then open the key frames they point
+   at.
+3. Read the transcript end to end, with the frames in mind. Names and terms
    that the speech model garbled are usually readable on a frame.
-5. When there are several speakers, put names in place of the numbers, see "Who
+4. When there are several speakers, put names in place of the numbers, see "Who
    is who".
 
-For an audio file, only steps 1, 4 and 5 apply.
+The sections below describe each part. Run one alone when you need only that,
+or to redo it with other options: `transcribe`, `contact-sheet`, `key-frames`,
+`frame`.
 
 ## transcribe
 
@@ -146,8 +153,10 @@ first run a minute with speech in it, with
 `detected language`.
 
 All audio tracks of a file are mixed together, because some recorders keep the
-microphone and the other side of the call apart. When the tracks are
-translations of each other, as in a film, cut out one first:
+microphone and the other side of the call apart. When the two channels of a
+stereo track carry the same sound, only one is used: call apps shift one of
+them, and the sum would blur the speech. When the tracks are translations of
+each other, as in a film, cut out one first:
 `ffmpeg -i <file> -map 0:a:0 one.wav`.
 
 ## Who is who
@@ -155,14 +164,15 @@ translations of each other, as in a film, cut out one first:
 The model tells voices apart but does not know names. Find them yourself, from
 the strongest source to the weakest:
 
-1.  **The picture.** Grab a frame at each of the printed moments of a speaker:
-    only one person talks then. In a call, most apps mark the tile of the
-    person who is talking. In filmed video, see whose lips move and look for a
-    caption or a name badge. Check two or three moments, because the mark can
-    lag behind the voice. Two traps in calls: an app may not mark the person
-    who made the recording (Teams does not), so when one speaker talks and no
-    tile is ever marked, it is most likely them; and a name in the corner of a
-    shared screen is the one who shares, not the one who talks.
+1.  **The picture.** Look at the frames in `speakers/`, or grab one at each of
+    the printed moments of a speaker: only one person talks then. In a call,
+    most apps mark the tile of the person who is talking. In filmed video, see
+    whose lips move and look for a caption or a name badge. Check two or three
+    moments, because the mark can lag behind the voice. Two traps in calls: an
+    app may not mark the person who made the recording (Teams does not), so
+    when one speaker talks and no tile is ever marked, it is most likely them;
+    and a name in the corner of a shared screen is the one who shares, not the
+    one who talks.
 2.  **The words.** This is all there is in an audio file. People introduce
     themselves, a host names the guests, and a person called by name usually
     answers in the next line.
@@ -214,7 +224,7 @@ No frame is saved from them. Movement in one place for more than about 12
 seconds counts as a playing video, so a long scroll is not reported, and the
 screen right after it can be missed too. Compare the frames with the contact
 sheet. When one may hold something you have not seen, grab a moment from it
-with plain ffmpeg.
+with `frame`.
 
 This is made for screens. In filmed footage, where the whole picture moves, it
 keeps almost nothing: use `contact-sheet` with a small `--every` instead.
@@ -224,29 +234,27 @@ and rename each keeper so the name says what is on it. The frames show the
 whole screen, so before a frame goes into a result that others will see, check
 it for windows that do not belong there, and crop those out.
 
+## frame
+
+    "SKILL_DIR/scripts/media.sh" frame <video> <out-dir> 15:50 1:02:10 \
+        [--crop 2980:1640:20:440] [--width 2000]
+
+Saves the screen at each of the given times as `HH-MM-SS.webp`. `--crop` is
+`width:height:left:top` in pixels of the video, not of a saved frame, which can
+be smaller. Do not seek with plain ffmpeg instead: some recorders store a frame
+only when the screen changes, and ffmpeg then returns the screen that comes
+next.
+
 ## Plain ffmpeg for the rest
 
 Put `-ss` before `-i`: ffmpeg then jumps to that point instead of decoding
 everything before it, which matters on a file of several gigabytes.
-
-    # one frame, at 15:50
-    ffmpeg -v error -noaccurate_seek -ss 950 -i <video> -frames:v 1 \
-        -vf "tpad=stop=-1:stop_mode=clone,fps=25:start_time=0,scale=1280:-2" \
-        -c:v libwebp -quality 80 frame.webp -y
-
-    # the same frame, cropped to a region in pixels: crop=width:height:x:y
-    ffmpeg -v error -noaccurate_seek -ss 950 -i <video> -frames:v 1 \
-        -vf "tpad=stop=-1:stop_mode=clone,fps=25:start_time=0,crop=2980:1640:20:440,scale=1280:-2" -c:v libwebp -quality 80 frame.webp -y
 
     # a slice, three minutes from 12:00, without re-encoding
     ffmpeg -v error -ss 720 -t 180 -i <file> -c copy slice.mp4 -y
 
     # the sound only, in the format speech tools expect
     ffmpeg -v error -i <file> -vn -ac 1 -ar 16000 -c:a pcm_s16le audio.wav -y
-
-Keep `-noaccurate_seek`, `tpad` and `fps` in the frame commands: some recorders
-store a frame only when the screen changes, and a plain `-ss` then returns the
-screen that comes next.
 
 A slice made with `-c copy` starts at the nearest key frame of the stream, so
 it can begin a few seconds early. Drop `-c copy` when the cut must be exact.
@@ -283,8 +291,8 @@ it can begin a few seconds early. Drop `-c copy` when the cut must be exact.
     sense with that speaker. With more than 8 people some share a number.
 5.  **Key frames miss small changes.** A whiteboard where a few words are added
     at a time may stay under the limit. When a contact sheet shows a screen you
-    have no key frame for, lower `--min-change` or grab that moment by hand
-    with plain ffmpeg.
+    have no key frame for, lower `--min-change` or grab that moment with
+    `frame`.
 6.  **A screen recording catches everything on the screen.** Mail, chats,
     terminals and other windows show up whenever the recorder ran during a
     break. Spot them on the contact sheets, skip those frames, and never copy

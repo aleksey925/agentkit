@@ -19,23 +19,39 @@ from pathlib import Path
 import numpy as np
 import tinyasr
 from greek import keep_final_sigma, show_unknown_as_sigma
-from media import SAMPLE_RATE, extract_audio, input_file, stamp
+from media import SAMPLE_RATE, extract_audio, input_file, same_sound, stamp
 from repair import repair, windows
-from speakers import Turn, Word, split_by_speaker, summarize
+from speakers import Speaker, Turn, Word, split_by_speaker, summarize
 
 PARAKEET = "parakeet-ultra"
 TINYASR = "tinyasr"
 DIARIZER = "nvidia/Nemotron-3-Diarization"
+LOUDNESS_STEP = SAMPLE_RATE // 10
 
 
 def read_wav(audio: Path) -> np.ndarray:
     # faster-whisper would otherwise decode the path through PyAV, whose 19.x
     # release dropped the metadata_errors argument it passes
     with wave.open(str(audio)) as handle:
-        if (handle.getnchannels(), handle.getsampwidth(), handle.getframerate()) != (1, 2, SAMPLE_RATE):
-            raise ValueError(f"{audio} is not 16 kHz mono 16-bit PCM")
+        if (handle.getsampwidth(), handle.getframerate()) != (2, SAMPLE_RATE):
+            raise ValueError(f"{audio} is not 16 kHz 16-bit PCM")
         frames = handle.readframes(handle.getnframes())
-    return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+        channels = np.frombuffer(frames, dtype=np.int16).reshape(-1, handle.getnchannels())
+    return to_mono(channels.astype(np.float32) / 32768.0)
+
+
+def to_mono(channels: np.ndarray) -> np.ndarray:
+    """One channel when both carry the same sound, a mix when they do not.
+
+    Call apps widen the stereo by shifting the phase of one channel, and the
+    sum of the two smears the speech.
+    """
+    steps = len(channels) // LOUDNESS_STEP
+    blocks = channels[: steps * LOUDNESS_STEP].reshape(steps, LOUDNESS_STEP, -1)
+    loudness = np.sqrt((blocks**2).mean(axis=1)).T.tolist()
+    if len(loudness) == 2 and same_sound(*loudness):
+        return channels[:, 0].copy()
+    return channels.mean(axis=1)
 
 
 def find_turns(samples: np.ndarray) -> list[Turn]:
@@ -101,7 +117,7 @@ def whisper(samples: np.ndarray, model_name: str, language: str | None) -> Itera
         yield [Word(word.start, word.end, word.word) for word in seg.words]
 
 
-def transcribe(args: argparse.Namespace) -> None:
+def transcribe(args: argparse.Namespace) -> list[Speaker]:
     started = time.time()
     with tempfile.TemporaryDirectory() as scratch:
         audio = Path(scratch) / "audio.wav"
@@ -118,7 +134,7 @@ def transcribe(args: argparse.Namespace) -> None:
     else:
         phrases = list(whisper(samples, args.model, args.language))
     lines = split_by_speaker(phrases, turns)
-    speakers = summarize(lines)
+    speakers = summarize(lines, args.start)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w") as out:
@@ -129,14 +145,15 @@ def transcribe(args: argparse.Namespace) -> None:
     if not lines:
         print("no speech found", flush=True)
     for speaker in speakers:
-        moments = ", ".join(stamp(args.start + moment) for moment in speaker.moments)
+        moments = ", ".join(stamp(moment) for moment in speaker.moments)
         print(f"Speaker {speaker.number}: talks for {stamp(speaker.seconds)}, longest lines at {moments}", flush=True)
+    return speakers
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="media.sh transcribe", description=__doc__)
+def build_parser(prog: str, out_help: str, description: str | None) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog=prog, description=description)
     parser.add_argument("source", type=input_file, help="video or audio file")
-    parser.add_argument("out", type=Path, help="transcript file to write")
+    parser.add_argument("out", type=Path, help=out_help)
     parser.add_argument(
         "--model",
         default=PARAKEET,
@@ -150,9 +167,11 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = build_parser()
-    args = parser.parse_args(argv)
+def parse_args(
+    prog: str = "media.sh transcribe", out_help: str = "transcript file to write", description: str | None = __doc__
+) -> argparse.Namespace:
+    parser = build_parser(prog, out_help, description)
+    args = parser.parse_args()
     if args.model == PARAKEET and args.language:
         parser.error(f"{PARAKEET} detects the language itself; --language needs {TINYASR} or a whisper model")
     if args.model == TINYASR and not args.language:

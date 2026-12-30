@@ -183,7 +183,7 @@ def test_probe__cover_picture__is_not_a_video(ffmpeg_ready: None, tmp_path: Path
     result = media.probe(audio)
 
     # assert
-    assert (result.has_video, result.audio_tracks) == (False, 1)
+    assert (result.has_video, result.audio_channels) == (False, [1])
 
 
 def test_extract_audio__sounds_on_two_tracks_with_a_late_start__keeps_both_in_place(
@@ -202,6 +202,50 @@ def test_extract_audio__sounds_on_two_tracks_with_a_late_start__keeps_both_in_pl
 
     # assert
     assert (loud_seconds(whole), loud_seconds(part)) == ([0, 5], [2])
+
+
+def test_extract_audio__stereo_track__keeps_both_channels(ffmpeg_ready: None, tmp_path: Path) -> None:
+    # arrange
+    source = tmp_path / "stereo.wav"
+    ffmpeg("-f", "lavfi", "-i", "sine=duration=1", "-ac", "2", str(source))
+
+    # act
+    media.extract_audio(source, tmp_path / "audio.wav", 0, None)
+
+    # assert
+    with wave.open(str(tmp_path / "audio.wav")) as result:
+        assert (result.getnchannels(), result.getframerate()) == (2, media.SAMPLE_RATE)
+
+
+@pytest.mark.parametrize(
+    ("right", "expected"),
+    [([0.2, 0.0, 0.41, 0.1], True), ([0.0, 0.4, 0.1, 0.3], False), ([0.0, 0.0, 0.0, 0.0], False)],
+    ids=["copy", "another-person", "silent"],
+)
+def test_same_sound(right: list[float], expected: bool) -> None:
+    # act
+    result = media.same_sound([0.2, 0.0, 0.4, 0.1], right)
+
+    # assert
+    assert result == expected
+
+
+@pytest.mark.parametrize(("value", "expected"), [("950", 950), ("15:50", 950), ("01:00:02.5", 3602.5)])
+def test_seconds_of(value: str, expected: float) -> None:
+    # act
+    result = media.seconds_of(value)
+
+    # assert
+    assert result == expected
+
+
+def test_frame__several_times_and_a_crop__saves_each(clip: Path, tmp_path: Path) -> None:
+    # act
+    media.main(["frame", str(clip), str(tmp_path), "10", "0:30", "--crop", "100:60:10:10"])
+
+    # assert
+    found = {path.name: color_of(path) for path in sorted(tmp_path.iterdir())}
+    assert found == {"00-00-10.webp": "red", "00-00-30.webp": "blue"}
 
 
 def test_extract_audio__no_sound__exits_with_error(clip: Path, tmp_path: Path) -> None:
@@ -343,10 +387,10 @@ def test_summarize__many_lines__points_at_the_longest() -> None:
     ]
 
     # act
-    result = speakers.summarize(lines)
+    result = speakers.summarize(lines, 100)
 
     # assert
-    assert result == [speakers.Speaker(1, 21, [5, 22, 33]), speakers.Speaker(2, 2, [11])]
+    assert result == [speakers.Speaker(1, 21, [105, 122, 133]), speakers.Speaker(2, 2, [111])]
 
 
 @pytest.mark.parametrize(
@@ -417,6 +461,25 @@ def spoken(start: int, text: str) -> list[Any]:
 
 def grid(level: int, patch: int = 0, patch_level: int = 0) -> bytes:
     return bytes([patch_level] * patch + [level] * (media.CELLS - patch))
+
+
+def color_of(picture: Path) -> str:
+    command = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        str(picture),
+        "-vf",
+        "scale=1:1",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-",
+    ]
+    pixel = subprocess.run(command, check=True, capture_output=True).stdout
+    return ("red", "green", "blue")[pixel.index(max(pixel))]
 
 
 def ffmpeg(*args: str) -> None:
