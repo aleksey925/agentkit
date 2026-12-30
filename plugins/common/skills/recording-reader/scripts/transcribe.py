@@ -16,6 +16,7 @@ import wave
 from collections.abc import Iterator
 from pathlib import Path
 
+import cohere
 import numpy as np
 import tinyasr
 from greek import keep_final_sigma, show_unknown_as_sigma
@@ -25,6 +26,7 @@ from speakers import Speaker, Turn, Word, split_by_speaker, summarize
 
 PARAKEET = "parakeet-ultra"
 TINYASR = "tinyasr"
+COHERE = "cohere"
 DIARIZER = "nvidia/Nemotron-3-Diarization"
 LOUDNESS_STEP = SAMPLE_RATE // 10
 
@@ -131,6 +133,8 @@ def transcribe(args: argparse.Namespace) -> list[Speaker]:
         phrases = parakeet(samples, turns)
     elif args.model == TINYASR:
         phrases = list(tinyasr.recognize(samples, args.language, Path(os.environ["HF_HOME"])))
+    elif args.model == COHERE:
+        phrases = list(cohere.recognize(samples, turns, args.language))
     else:
         phrases = list(whisper(samples, args.model, args.language))
     lines = split_by_speaker(phrases, turns)
@@ -157,10 +161,10 @@ def build_parser(prog: str, out_help: str, description: str | None) -> argparse.
     parser.add_argument(
         "--model",
         default=PARAKEET,
-        help=f"{PARAKEET} for 25 European languages, {TINYASR} for over 70 languages one at a time, or a whisper model: large-v3-turbo, large-v3",
+        help=f"{PARAKEET} for 25 European languages; one language at a time: {COHERE} for 14, {TINYASR} for over 70; or a whisper model: large-v3-turbo, large-v3",
     )
     parser.add_argument(
-        "--language", help="ISO code such as el or ja; needed for tinyasr, detected by whisper when omitted"
+        "--language", help="ISO code such as el or ja; needed for cohere and tinyasr, detected by whisper when omitted"
     )
     parser.add_argument("--start", type=float, default=0.0, help="second to start from")
     parser.add_argument("--duration", type=float, help="seconds to transcribe")
@@ -173,9 +177,11 @@ def parse_args(
     parser = build_parser(prog, out_help, description)
     args = parser.parse_args()
     if args.model == PARAKEET and args.language:
-        parser.error(f"{PARAKEET} detects the language itself; --language needs {TINYASR} or a whisper model")
-    if args.model == TINYASR and not args.language:
-        parser.error(f"{TINYASR} needs --language")
+        parser.error(f"{PARAKEET} detects the language itself; --language is for the other models")
+    if args.model in (COHERE, TINYASR) and not args.language:
+        parser.error(f"{args.model} needs --language")
+    if args.model == COHERE and args.language not in cohere.LANGUAGES:
+        parser.error(f"{COHERE} has no language {args.language}; it has {' '.join(cohere.LANGUAGES)}")
     if args.model == TINYASR and tinyasr.pack_of(args.language) is None:
         parser.error(f"{TINYASR} has no language {args.language}; it has {' '.join(tinyasr.languages())}")
     return args

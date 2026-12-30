@@ -96,3 +96,6 @@ secrets/
 
 GENERATED/*
 .built-helmfile
+
+# test recordings, some of them private
+benchmarks/*/data/

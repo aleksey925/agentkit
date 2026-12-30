@@ -30,6 +30,7 @@ speakers = load("speakers")
 repair = load("repair")
 greek = load("greek")
 tinyasr = load("tinyasr")
+cohere = load("cohere")
 
 COLORS = ("red", "blue", "green")
 SCENE_SECONDS = 20
@@ -453,6 +454,44 @@ def test_phrases__sentence_end_and_pause__cut_the_words() -> None:
         [speakers.Word(1, 2, " Από"), speakers.Word(2.5, 3, " πού")],
         [speakers.Word(5, 6, " 日"), speakers.Word(6, 7, "本")],
     ]
+
+
+@pytest.mark.parametrize(
+    ("turns", "expected"),
+    [
+        ([(0, 18), (20, 28), (29, 50)], [(0, 28.5), (28.5, 50)]),
+        ([(0, 50)], [(0, 30), (30, 50)]),
+        ([(0, 40), (10, 12), (42, 50)], [(0, 30), (30, 50)]),
+        ([], [(0, 30), (30, 50)]),
+    ],
+    ids=["last-pause-that-fits", "no-pause", "pause-under-another-voice", "no-voices"],
+)
+def test_cut_at_pauses(turns: list[tuple[float, float]], expected: list[tuple[float, float]]) -> None:
+    # act
+    result = cohere.cut_at_pauses([speakers.Turn(start, end, 0) for start, end in turns], 50)
+
+    # assert
+    assert result == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "timed", "expected"),
+    [
+        ("一个篇章的结束。", ["一个", "的", "结", "束"], ["一个篇章", "的", "结", "束。"]),
+        ("- Ναι - όχι, ποιο;", ["Ναι", "όχι,", "ποιο;"], ["- Ναι -", "όχι,", "ποιο;"]),
+        ("...", [], []),
+    ],
+    ids=["rare-characters", "lone-punctuation", "nothing-timed"],
+)
+def test_timed_words(text: str, timed: list[str], expected: list[str]) -> None:
+    # arrange
+    chunks = [{"text": word, "timestamp": (second, second + 1)} for second, word in enumerate(timed)]
+
+    # act
+    result = cohere.timed_words(text, chunks)
+
+    # assert
+    assert result == [(word, (second, second + 1)) for second, word in enumerate(expected)]
 
 
 def spoken(start: int, text: str) -> list[Any]:

@@ -65,14 +65,14 @@ shift
 
 # a rebuilt machine can keep the venv folder but lose its interpreter, so
 # probe the python rather than trusting the directory
-if ! "$venv/bin/python" -c "import faster_whisper, moondream, transformers, wasmtime" 2>/dev/null; then
+if ! "$venv/bin/python" -c "import faster_whisper, moondream, torchaudio, transformers, wasmtime" 2>/dev/null; then
     echo "setting up $venv" >&2
     rm -rf "$venv"
     uv venv --quiet --python "$python_version" "$venv"
     # the default torch build pulls 4 GB of CUDA libraries that a CPU run never uses
     uv pip install --quiet --python "$venv/bin/python" --torch-backend cpu \
         faster-whisper==1.2.1 moondream==2.6.1 transformers==5.27.1 \
-        kestrel==0.9.1 wasmtime==51.0.0
+        kestrel==0.9.1 wasmtime==51.0.0 torchaudio==2.11.1
 fi
 
 exec "$venv/bin/python" "$here/$script" "$@"

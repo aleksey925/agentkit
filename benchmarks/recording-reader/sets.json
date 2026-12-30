@@ -1,0 +1,97 @@
+{
+  "ru-read": {
+    "language": "ru",
+    "what": "Russian, read aloud",
+    "source": "FLEURS test set (CC BY 4.0), clips joined with 0.5 s pauses"
+  },
+  "en-read": {
+    "language": "en",
+    "what": "English, read aloud; one clip is quiet",
+    "source": "FLEURS test set (CC BY 4.0), clips joined with 0.5 s pauses"
+  },
+  "el-read": {
+    "language": "el",
+    "what": "Greek, read aloud",
+    "source": "FLEURS test set (CC BY 4.0), clips joined with 0.5 s pauses"
+  },
+  "ru-en-mixed": {
+    "language": null,
+    "what": "Russian and English clips in turn",
+    "source": "FLEURS test set (CC BY 4.0), clips joined with 0.5 s pauses"
+  },
+  "ru-el-mixed": {
+    "language": null,
+    "what": "Russian and Greek clips in turn",
+    "source": "FLEURS test set (CC BY 4.0), clips joined with 0.5 s pauses"
+  },
+  "ru-podcast": {
+    "language": "ru",
+    "what": "live talk of several people, English terms",
+    "source": "podlodka podcast set from Hugging Face"
+  },
+  "en-meeting": {
+    "language": "en",
+    "what": "4 people in one room, many overlaps",
+    "source": "AMI ES2004a, mixed headsets (CC BY 4.0)"
+  },
+  "en-wide-stereo": {
+    "language": "en",
+    "what": "en-read with the phase of the channels shifted, as call apps do",
+    "source": "made from en-read"
+  },
+  "ja-read": {
+    "language": "ja",
+    "what": "Japanese, read aloud",
+    "source": "FLEURS test set (CC BY 4.0), clips joined with 0.5 s pauses"
+  },
+  "zh-read": {
+    "language": "zh",
+    "what": "Chinese, read aloud",
+    "source": "FLEURS test set (CC BY 4.0), clips joined with 0.5 s pauses"
+  },
+  "ko-read": {
+    "language": "ko",
+    "what": "Korean, read aloud",
+    "source": "FLEURS test set (CC BY 4.0), clips joined with 0.5 s pauses"
+  },
+  "tr-read": {
+    "language": "tr",
+    "what": "Turkish, read aloud",
+    "source": "FLEURS test set (CC BY 4.0), clips joined with 0.5 s pauses"
+  },
+  "ar-read": {
+    "language": "ar",
+    "what": "Arabic, read aloud",
+    "source": "FLEURS test set (CC BY 4.0), clips joined with 0.5 s pauses"
+  },
+  "he-read": {
+    "language": "he",
+    "what": "Hebrew, read aloud",
+    "source": "FLEURS test set (CC BY 4.0), clips joined with 0.5 s pauses"
+  },
+  "hi-read": {
+    "language": "hi",
+    "what": "Hindi, read aloud",
+    "source": "FLEURS test set (CC BY 4.0), clips joined with 0.5 s pauses"
+  },
+  "de-read": {
+    "language": "de",
+    "what": "German, read aloud",
+    "source": "FLEURS test set (CC BY 4.0), clips joined with 0.5 s pauses"
+  },
+  "uk-read": {
+    "language": "uk",
+    "what": "Ukrainian, read aloud",
+    "source": "FLEURS test set (CC BY 4.0), clips joined with 0.5 s pauses"
+  },
+  "ru-dictation": {
+    "language": "ru",
+    "what": "own voice notes with pauses and English terms",
+    "source": "private; reference written by Claude from the output of four models"
+  },
+  "el-dialogue": {
+    "language": "el",
+    "what": "textbook dialogue played in a call, two voices, wide stereo",
+    "source": "private; reference written by Claude, checked on two plays of the dialogue"
+  }
+}

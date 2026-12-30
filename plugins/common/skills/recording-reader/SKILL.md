@@ -5,7 +5,10 @@ description: >-
   of the speech that tells the speakers apart (runs locally), contact sheets,
   key frames, single frames and slices. Use whenever the user gives a recording
   (mp4, mov, mkv, webm, mp3, m4a, wav and so on) and wants to know what is in
-  it, or when another skill needs a transcript or frames from one.
+  it, or when another skill needs a transcript or frames from one. Not for a
+  short screen recording of a bug or an animation in an app when the question
+  is how something moves, flickers or lags: that needs every frame, from plain
+  ffmpeg.
 ---
 
 # Working with a video or audio file
@@ -51,10 +54,10 @@ folder:
 
 The cache is shared by every project and every skill that uses this one, so a
 model downloads once. `parakeet-ultra` is about 1.2 GB, `large-v3-turbo` about
-1.6 GB, `large-v3` about 3 GB, the speaker model about 0.4 GB, a `tinyasr` pack
-about 35 MB. Never delete the cache and never install these packages anywhere
-else. On a machine that is rebuilt often, such as a container, set
-`RECORDING_READER_CACHE` to a folder that survives the rebuild.
+1.6 GB, `large-v3` about 3 GB, the speaker model about 0.4 GB, `cohere` about
+0.9 GB, a `tinyasr` pack about 35 MB. Never delete the cache and never install
+these packages anywhere else. On a machine that is rebuilt often, such as a
+container, set `RECORDING_READER_CACHE` to a folder that survives the rebuild.
 
 The first `transcribe` builds the venv and downloads the model, which takes a
 few minutes. A warning about `HF_TOKEN` during the download is harmless.
@@ -65,7 +68,7 @@ few minutes. A warning about `HF_TOKEN` during the download is harmless.
    call takes about eight minutes:
 
        "SKILL_DIR/scripts/media.sh" read <file> <out-dir> \
-           [--model tinyasr --language ja]
+           [--model cohere --language ja]
 
    | In `<out-dir>`         | What it is                                         |
    | ---------------------- | -------------------------------------------------- |
@@ -84,6 +87,9 @@ few minutes. A warning about `HF_TOKEN` during the download is harmless.
 4. When there are several speakers, put names in place of the numbers, see "Who
    is who".
 
+When nobody talks in the recording, or the question is only about the picture,
+skip the speech: run `contact-sheet` and `key-frames` alone.
+
 The sections below describe each part. Run one alone when you need only that,
 or to redo it with other options: `transcribe`, `contact-sheet`, `key-frames`,
 `frame`.
@@ -91,7 +97,7 @@ or to redo it with other options: `transcribe`, `contact-sheet`, `key-frames`,
 ## transcribe
 
     "SKILL_DIR/scripts/media.sh" transcribe <file> <out.txt> \
-        [--model large-v3-turbo --language ja] [--start 720 --duration 180]
+        [--model cohere --language ja] [--start 720 --duration 180]
 
 Writes one line per phrase, `[HH:MM:SS] Speaker 1: text`, and starts a new line
 where the voice changes. Times are from the start of the file, also when
@@ -109,7 +115,8 @@ Pick the model by the language of the speech:
 | Speech                                               | Options                                    |
 | ---------------------------------------------------- | ------------------------------------------ |
 | a European language, or several mixed; when in doubt | none, `parakeet-ultra`                     |
-| one language that `parakeet-ultra` does not know     | `--model tinyasr --language ja`            |
+| Arabic, Chinese, Japanese, Korean, Vietnamese        | `--model cohere --language ja`             |
+| another language that `parakeet-ultra` does not know | `--model tinyasr --language tr`            |
 | a language `tinyasr` lacks                           | `--model large-v3-turbo --language <code>` |
 
 `parakeet-ultra` knows English, Russian, Ukrainian, German, French, Spanish,
@@ -122,29 +129,33 @@ second try where it is clearly better. Short replies of one to three words can
 still be missing. In mixed speech each language comes out mostly in its own
 alphabet.
 
-`tinyasr` knows over 70 languages, among them Turkish, Arabic, Hebrew, Persian,
-Hindi, Japanese, Chinese, Korean and Vietnamese; a wrong code prints the whole
-list.
+`cohere` (Cohere Transcribe 2 Nano) also knows Greek, English, German, French,
+Spanish, Italian, Portuguese, Dutch and Polish, but not Russian. `tinyasr`
+knows over 70 languages, among them Turkish, Hebrew, Persian and Hindi. A wrong
+code prints the whole list of either.
 
-**Be careful with `tinyasr` in mixed speech.** It takes one language, and what
-happens to the others depends on the model file. Languages that share a file
-partly come through: with `--language ru`, English terms are written in
-English, but whole English sentences get lost. The rest, such as Greek next to
-Russian, is left out or turned into nonsense. There is no warning in either
-case. Many recordings are mixed even when they do not look so: people who speak
-Russian at work put English terms, product names and whole phrases into it. So:
+**Be careful with `cohere` and `tinyasr` in mixed speech.** They take one
+language and give no warning about the others. `cohere` writes down everything
+it hears as if it were its own language: Russian next to Greek becomes Greek or
+Polish sentences that nobody said. `tinyasr` leaves the other language out or
+turns it into nonsense; with `--language ru` it writes English terms in
+English, but loses whole English sentences. Many recordings are mixed even when
+they do not look so: people who speak Russian at work put English terms,
+product names and whole phrases into it. So:
 
-- never take it for the main transcript of a work meeting, a call or dictation
-  in a language `parakeet-ultra` knows, even if it seems to be one language;
-- take it as the main model only when `parakeet-ultra` does not know the
+- never take them for the main transcript of a work meeting, a call or
+  dictation in a language `parakeet-ultra` knows, even if it seems to be one
+  language;
+- take one as the main model only when `parakeet-ultra` does not know the
   language. Then expect foreign terms and names to be wrong or missing, check
   them against the frames, and say so in the result;
 - in all other cases it is only a second transcript to compare with.
 
-For Greek, and for a language lesson or another mixed recording, make a second
-transcript of the language that came out badly:
-`--model tinyasr --language el`. It gives clean phrases to check the first
-transcript against, but skips many, so it does not replace it.
+`parakeet-ultra` is weak in Greek. For Greek, and for a language lesson or
+another mixed recording, make a second transcript of the language that came out
+badly, with `cohere` when it knows it: `--model cohere --language el`. Take
+from it only the lines where that language is spoken; the first transcript
+shows which ones they are.
 
 Without `--language` Whisper guesses the language from the first 30 seconds,
 and a silent start gives a wrong guess. When you do not know the language,
@@ -271,18 +282,18 @@ it can begin a few seconds early. Drop `-c copy` when the cut must be exact.
     where someone reads a fast list, and sometimes repeats one phrase for
     minutes. A forced `--language` the speech is not mostly in makes it
     translate the speech or invent subtitle boilerplate
-    (`Υπότιτλοι AUTHORWAVE`). Use Whisper only when the other two models do not
+    (`Υπότιτλοι AUTHORWAVE`). Use Whisper only when the other models do not
     know the language. To check a doubtful stretch, redo only that stretch with
     the full model:
     `--model large-v3 --language <code> --start <s> --duration <s>`.
 3.  **Memory.** `parakeet-ultra` peaks at about 5.7 GB, whatever the length.
-    `tinyasr` needs about 0.5 GB, but the speaker model runs with every model
-    and takes 1.6 GB on 17 minutes and 4.8 GB on an hour and a half, so split a
-    recording of several hours with `--start` and `--duration`. The numbers
-    start anew in each part. `large-v3-turbo` peaks at about 2.8 GB on an hour
-    of speech. `large-v3` peaks at about 5.6 GB and gets killed on anything
-    longer than a few minutes on an 8 GB machine, which is why the step above
-    cuts a stretch first.
+    `cohere` peaks at about 4.7 GB on 15 minutes, `tinyasr` itself needs about
+    0.5 GB. The speaker model runs with every model and takes 1.6 GB on 17
+    minutes and 4.8 GB on an hour and a half, so split a recording of several
+    hours with `--start` and `--duration`. The numbers start anew in each part.
+    `large-v3-turbo` peaks at about 2.8 GB on an hour of speech. `large-v3`
+    peaks at about 5.6 GB and gets killed on anything longer than a few minutes
+    on an 8 GB machine, which is why the step above cuts a stretch first.
 4.  **Speaker labels are a good guess.** In three test meetings of four people
     1 to 6 words in a hundred got the wrong speaker. The mistakes sit where
     people interrupt each other, on short replies such as "yes", and between
@@ -297,3 +308,9 @@ it can begin a few seconds early. Drop `-c copy` when the cut must be exact.
     terminals and other windows show up whenever the recorder ran during a
     break. Spot them on the contact sheets, skip those frames, and never copy
     their content into the result.
+
+## Changing this skill
+
+Before you try a new speech model or change how speech is recognized, read
+`references/decisions.md`: what was tried, the numbers and the refusals. It is
+not needed for reading a recording.
