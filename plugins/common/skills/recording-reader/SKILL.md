@@ -1,13 +1,15 @@
 ---
 name: recording-reader
 description: >-
-  Get what is said and shown in a video or audio file: a timestamped transcript
-  of the speech that tells the speakers apart (runs locally), contact sheets,
-  key frames, single frames and slices. Use whenever the user gives a recording
-  (mp4, mov, mkv, webm, mp3, m4a, wav and so on) and wants to know what is in
-  it, or when another skill needs a transcript or frames from one. Not when the
-  only question is how something on the screen moves, flickers or lags: that
-  needs every frame, from plain ffmpeg.
+  Get what people say in a video or audio file: a timestamped transcript with
+  the speakers told apart, made locally. For a video it also saves still frames
+  of the screen (slides, documents, names) to support the transcript. Use when
+  the user gives a recording with speech (a call, meeting, lesson, talk,
+  podcast, voice note, narrated screen recording; mp4, mov, mkv, webm, mp3,
+  m4a, wav and so on) and wants to know what is in it, or when another skill
+  needs a transcript or frames from one. Not a tool for working with video
+  itself: for a clip without speech, or a question about motion, animation,
+  visual glitches or editing, use ffmpeg directly.
 ---
 
 # Working with a video or audio file
